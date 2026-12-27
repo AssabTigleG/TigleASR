@@ -412,8 +412,8 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (live.data && live.len > 0) {
                         wchar_t wlive[512];
                         const char* ptr = live.data;
-                        if (live.len > 80) {
-                            ptr += (live.len - 80);
+                        if (live.len > 220) {
+                            ptr += (live.len - 220);
                             while (*ptr && (static_cast<unsigned char>(*ptr) & 0xC0) == 0x80) ++ptr;
                         }
                         Utf8ToWide(ptr, wlive, 512);

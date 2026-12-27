@@ -7,7 +7,7 @@ namespace TigleASR {
 static constexpr const wchar_t* kPillClass = L"TigleASR_PillWnd";
 static constexpr UINT_PTR kAnimTimerId = 1;
 static constexpr int kShadowPad = 6;
-static constexpr int kPillW = 340;
+static constexpr int kPillW = 392;
 static constexpr int kPillH = 44;
 static constexpr int kSurfW = kPillW + kShadowPad * 2;
 static constexpr int kSurfH = kPillH + kShadowPad * 2;
@@ -225,7 +225,34 @@ void StatusPill::RenderLayered() {
                               static_cast<float>(kShadowPad),
                               static_cast<float>(kPillW - 122),
                               static_cast<float>(kPillH));
-        g.DrawString(hasWords ? text_ : L"Listening...", -1, &textFont, textRf, &sfLeft, &textBr);
+
+        // Measure-to-fit tail slicing: trim leading words until the newest words fit cleanly
+        const wchar_t* drawPtr = hasWords ? text_ : L"Listening...";
+        wchar_t trimmed[516] = {};
+        if (hasWords) {
+            Gdiplus::RectF bound;
+            Gdiplus::RectF layout(0.0f, 0.0f, 4000.0f, static_cast<float>(kPillH));
+            g.MeasureString(drawPtr, -1, &textFont, layout, &sfLeft, &bound);
+            if (bound.Width > textRf.Width) {
+                const wchar_t* p = drawPtr;
+                while (*p) {
+                    // Advance to next word boundary
+                    while (*p && *p != L' ') ++p;
+                    while (*p == L' ') ++p;
+                    if (!*p) break;
+                    wsprintfW(trimmed, L"\x2026 %s", p);
+                    g.MeasureString(trimmed, -1, &textFont, layout, &sfLeft, &bound);
+                    if (bound.Width <= textRf.Width) {
+                        drawPtr = trimmed;
+                        break;
+                    }
+                }
+                if (drawPtr != trimmed && trimmed[0]) {
+                    drawPtr = trimmed;
+                }
+            }
+        }
+        g.DrawString(drawPtr, -1, &textFont, textRf, &sfLeft, &textBr);
     }
 
     POINT ptSrc = {0, 0};
