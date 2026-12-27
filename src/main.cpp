@@ -238,6 +238,12 @@ static void StopDictation(AppState& app) {
     app.mic.Stop();
     app.pill.UpdateText(L"Finalizing...", app.cfg.language, false);
 
+    // Flush 250 ms of trailing silence so quick phrases ("yeah proceed") close cleanly in VAD
+    float silence[800] = {};
+    for (int i = 0; i < 5; ++i) {
+        app.engine.PushSessionAudio(silence, 800);
+    }
+
     Utf8Buf finalText;
     app.engine.FinishSession(finalText);
     app.pill.Hide();

@@ -8,8 +8,8 @@ namespace TigleASR {
 class MicCapture {
 public:
     static constexpr int kSampleRate = 16000;
-    static constexpr int kBufSamples = 1600; // 100 ms per buffer
-    static constexpr int kNumBufs = 4;
+    static constexpr int kBufSamples = 800; // 50 ms per buffer for fast short-phrase capture
+    static constexpr int kNumBufs = 6;
 
     bool Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap);
     void Stop();
