@@ -16,6 +16,7 @@ public:
     bool IsLoaded() const { return models_ != nullptr; }
 
     // Live session API
+    void PrewarmSession(const wchar_t* lang, int beam);
     bool StartSession(const wchar_t* lang, int beam, wchar_t* errOut, size_t errCap);
     void PushSessionAudio(const float* pcm, size_t count);
     void FinishSession(Utf8Buf& outFinalText);
@@ -42,6 +43,9 @@ private:
     HMODULE dll_ = nullptr;
     tinyasr_models* models_ = nullptr;
     tinyasr_session* session_ = nullptr;
+    tinyasr_session* warmSession_ = nullptr;
+    wchar_t warmLang_[32] = {};
+    int warmBeam_ = 0;
     tinyasr_file* file_ = nullptr;
     wchar_t loadedModel_[MAX_PATH] = {};
 

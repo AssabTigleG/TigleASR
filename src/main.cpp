@@ -192,6 +192,7 @@ static void SetLanguageAndModel(AppState& app, const wchar_t* lang) {
             ShowTrayBalloon(app.hwnd, L"TigleASR Model Error", err, NIIF_ERROR);
         } else {
             app.flyout.SetStatusText(L"Ready");
+            app.engine.PrewarmSession(app.cfg.language, app.cfg.beam);
         }
     } else {
         app.flyout.Refresh();
@@ -264,6 +265,8 @@ static void StopDictation(AppState& app) {
 
     if (app.cfg.unloadOnIdle) {
         app.engine.Unload();
+    } else {
+        app.engine.PrewarmSession(app.cfg.language, app.cfg.beam);
     }
 }
 
@@ -318,6 +321,8 @@ static void HandleTranscribeFile(AppState& app, bool asSrt) {
 
     if (app.cfg.unloadOnIdle) {
         app.engine.Unload();
+    } else {
+        app.engine.PrewarmSession(app.cfg.language, app.cfg.beam);
     }
 
     if (saved) {
@@ -498,7 +503,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             SyncMouseHook(hwnd, false);
             UnregisterHotKey(hwnd, kHotkeyId);
-            app->mic.Stop();
+            app->mic.Close();
             app->engine.Unload();
             app->flyout.Destroy();
             app->pill.Destroy();
@@ -652,6 +657,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         if (!app->engine.EnsureLoaded(app->cfg.modelFile, app->cfg.threads, err, 256)) {
             app->flyout.SetStatusText(L"Model Warning");
             ShowTrayBalloon(app->hwnd, L"TigleASR Model Warning", err, NIIF_WARNING);
+        } else {
+            app->engine.PrewarmSession(app->cfg.language, app->cfg.beam);
+            wchar_t micErr[128] = {};
+            app->mic.Prepare(app->hwnd, micErr, 128);
         }
     }
 

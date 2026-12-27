@@ -8,11 +8,13 @@ namespace TigleASR {
 class MicCapture {
 public:
     static constexpr int kSampleRate = 16000;
-    static constexpr int kBufSamples = 800; // 50 ms per buffer for fast short-phrase capture
-    static constexpr int kNumBufs = 6;
+    static constexpr int kBufSamples = 320; // 20 ms per buffer for ultra-low latency
+    static constexpr int kNumBufs = 8;
 
+    bool Prepare(HWND notifyHwnd, wchar_t* errOut, size_t errCap);
     bool Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap);
-    void Stop();
+    void Stop(bool keepPrepared = true);
+    void Close();
     bool IsActive() const { return active_; }
 
     // Called from WndProc on MM_WIM_DATA; converts PCM16 -> float and returns sample count.

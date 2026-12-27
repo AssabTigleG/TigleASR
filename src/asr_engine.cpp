@@ -317,6 +317,11 @@ bool AsrEngine::EnsureLoaded(const wchar_t* modelFile, int threads, wchar_t* err
 
 void AsrEngine::Unload() {
     CancelSession();
+    if (warmSession_ && pSessFree_) {
+        pSessFree_(warmSession_);
+    }
+    warmSession_ = nullptr;
+    warmLang_[0] = L'\0';
     EndFile();
     if (models_ && pFree_) {
         pFree_(models_);
@@ -395,22 +400,49 @@ void AsrEngine::ProcessSessionEvents(const char* json) {
     }
 }
 
+void AsrEngine::PrewarmSession(const wchar_t* lang, int beam) {
+    if (!models_ || !pSessNew_ || !pSessPush_) return;
+    if (warmSession_) {
+        if (StrEqI(warmLang_, lang) && warmBeam_ == beam) return;
+        pSessFree_(warmSession_);
+        warmSession_ = nullptr;
+    }
+    char langA[64], errA[128] = {};
+    WideToUtf8(lang, langA, sizeof(langA));
+    warmSession_ = pSessNew_(models_, langA, nullptr, static_cast<uint32_t>(beam), 0, errA, sizeof(errA));
+    if (warmSession_) {
+        StrCopy(warmLang_, 32, lang);
+        warmBeam_ = beam;
+        // Prime VAD/fbank state with 150 ms of silence
+        float lead[2400] = {};
+        pSessPush_(warmSession_, lead, 2400);
+    }
+}
+
 bool AsrEngine::StartSession(const wchar_t* lang, int beam, wchar_t* errOut, size_t errCap) {
     CancelSession();
     if (!models_) {
         StrCopy(errOut, errCap, L"ASR model not loaded.");
         return false;
     }
-    char langA[64], errA[512] = {};
-    WideToUtf8(lang, langA, sizeof(langA));
     committed_.Clear();
     partial_.Clear();
+    if (warmSession_ && StrEqI(warmLang_, lang) && warmBeam_ == beam) {
+        session_ = warmSession_;
+        warmSession_ = nullptr;
+        warmLang_[0] = L'\0';
+        return true;
+    }
+    char langA[64], errA[512] = {};
+    WideToUtf8(lang, langA, sizeof(langA));
     session_ = pSessNew_(models_, langA, nullptr, static_cast<uint32_t>(beam), 0, errA, sizeof(errA));
     if (!session_) {
         if (errA[0]) Utf8ToWide(errA, errOut, static_cast<int>(errCap));
         else StrCopy(errOut, errCap, L"Failed to start ASR session.");
         return false;
     }
+    float lead[2400] = {};
+    pSessPush_(session_, lead, 2400);
     return true;
 }
 

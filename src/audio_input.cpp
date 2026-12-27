@@ -6,8 +6,8 @@
 
 namespace TigleASR {
 
-bool MicCapture::Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
-    Stop();
+bool MicCapture::Prepare(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
+    if (hWaveIn_) return true;
 
     WAVEFORMATEX wfx = {};
     wfx.wFormatTag = WAVE_FORMAT_PCM;
@@ -25,12 +25,11 @@ bool MicCapture::Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
         return false;
     }
 
-    stopping_ = false;
     HANDLE heap = GetProcessHeap();
     for (int i = 0; i < kNumBufs; ++i) {
         bufs_[i] = static_cast<short*>(HeapAlloc(heap, HEAP_ZERO_MEMORY, kBufSamples * sizeof(short)));
         if (!bufs_[i]) {
-            Stop();
+            Close();
             StrCopy(errOut, errCap, L"Out of memory allocating audio buffers.");
             return false;
         }
@@ -38,11 +37,22 @@ bool MicCapture::Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
         hdrs_[i].lpData = reinterpret_cast<LPSTR>(bufs_[i]);
         hdrs_[i].dwBufferLength = kBufSamples * sizeof(short);
         waveInPrepareHeader(hWaveIn_, &hdrs_[i], sizeof(WAVEHDR));
+    }
+    return true;
+}
+
+bool MicCapture::Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
+    if (active_) Stop(true);
+    if (!Prepare(notifyHwnd, errOut, errCap)) return false;
+
+    stopping_ = false;
+    for (int i = 0; i < kNumBufs; ++i) {
+        hdrs_[i].dwBytesRecorded = 0;
         waveInAddBuffer(hWaveIn_, &hdrs_[i], sizeof(WAVEHDR));
     }
 
     if (waveInStart(hWaveIn_) != MMSYSERR_NOERROR) {
-        Stop();
+        Close();
         StrCopy(errOut, errCap, L"Failed to start microphone capture.");
         return false;
     }
@@ -51,7 +61,17 @@ bool MicCapture::Start(HWND notifyHwnd, wchar_t* errOut, size_t errCap) {
     return true;
 }
 
-void MicCapture::Stop() {
+void MicCapture::Stop(bool keepPrepared) {
+    stopping_ = true;
+    active_ = false;
+    if (hWaveIn_) {
+        waveInStop(hWaveIn_);
+        waveInReset(hWaveIn_);
+    }
+    if (!keepPrepared) Close();
+}
+
+void MicCapture::Close() {
     stopping_ = true;
     active_ = false;
     if (hWaveIn_) {
