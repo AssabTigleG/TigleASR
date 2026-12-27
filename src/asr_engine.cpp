@@ -334,6 +334,7 @@ void AsrEngine::Unload() {
     }
     committed_.Free();
     partial_.Free();
+    lastCommitDelta_.Free();
 }
 
 void AsrEngine::ProcessSessionEvents(const char* json) {
@@ -377,7 +378,11 @@ void AsrEngine::ProcessSessionEvents(const char* json) {
         if (evType.data) {
             if (StrEqA(evType.data, "commit")) {
                 if (wordsText.data && wordsText.len > 0) {
+                    size_t prevLen = committed_.len;
                     AppendWordText(committed_, wordsText.data);
+                    if (committed_.len > prevLen) {
+                        lastCommitDelta_.AppendN(committed_.data + prevLen, committed_.len - prevLen);
+                    }
                 }
                 partial_.Clear();
             } else if (StrEqA(evType.data, "replace")) {
@@ -447,6 +452,7 @@ bool AsrEngine::StartSession(const wchar_t* lang, int beam, wchar_t* errOut, siz
 }
 
 void AsrEngine::PushSessionAudio(const float* pcm, size_t count) {
+    lastCommitDelta_.Clear();
     if (!session_ || !pcm || count == 0) return;
     const char* json = pSessPush_(session_, pcm, count);
     ProcessSessionEvents(json);
@@ -454,6 +460,7 @@ void AsrEngine::PushSessionAudio(const float* pcm, size_t count) {
 
 void AsrEngine::FinishSession(Utf8Buf& outFinalText) {
     outFinalText.Clear();
+    lastCommitDelta_.Clear();
     if (!session_) return;
     const char* json = pSessFinish_(session_);
     ProcessSessionEvents(json);
@@ -474,6 +481,7 @@ void AsrEngine::CancelSession() {
     session_ = nullptr;
     committed_.Clear();
     partial_.Clear();
+    lastCommitDelta_.Clear();
 }
 
 void AsrEngine::GetLiveText(Utf8Buf& outText) const {

@@ -22,6 +22,7 @@ public:
     void FinishSession(Utf8Buf& outFinalText);
     void CancelSession();
     void GetLiveText(Utf8Buf& outText) const;
+    const Utf8Buf& GetLastCommitDelta() const { return lastCommitDelta_; }
 
     // File transcription API (16 kHz mono float chunks)
     bool StartFile(const wchar_t* lang, int beam, wchar_t* errOut, size_t errCap);
@@ -51,6 +52,7 @@ private:
 
     Utf8Buf committed_;
     Utf8Buf partial_;
+    Utf8Buf lastCommitDelta_;
 
     // Resolved C API function pointers
     using fn_version = uint32_t (*)(void);
