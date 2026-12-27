@@ -19,6 +19,9 @@ enum FlyoutAction : UINT {
     FLYOUT_STOP_MIC   = 2012,
     FLYOUT_HOLD_MODE  = 2013,
     FLYOUT_MOUSE_CHORD= 2014,
+    FLYOUT_MODE_HOLD  = 2015,
+    FLYOUT_MODE_TOGGLE= 2016,
+    FLYOUT_MODE_LIVE  = 2017,
 };
 
 class FlyoutPanel {
@@ -66,7 +69,9 @@ private:
     RECT rcLangUr_ = {};
     RECT rcHotkeyBtn_ = {};
     RECT rcMouseChord_ = {};
-    RECT rcHoldMode_ = {};
+    RECT rcModeHold_ = {};
+    RECT rcModeToggle_ = {};
+    RECT rcModeLive_ = {};
     RECT rcAutoPaste_ = {};
     RECT rcLastBox_ = {};
 };

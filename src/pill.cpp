@@ -70,11 +70,12 @@ static void UpperLang(const wchar_t* src, wchar_t* dst, size_t cap) {
     dst[i] = L'\0';
 }
 
-void StatusPill::Show(const wchar_t* text, const wchar_t* langTag, bool recording) {
+void StatusPill::Show(const wchar_t* text, const wchar_t* langTag, bool recording, bool liveMode) {
     if (!hwnd_) return;
     StrCopy(text_, 512, text ? text : L"");
     UpperLang(langTag, lang_, 16);
     recording_ = recording;
+    liveMode_ = liveMode;
     if (!recording) {
         targetLevel_ = 0;
         smoothLevel_ = 0.0f;
@@ -85,11 +86,12 @@ void StatusPill::Show(const wchar_t* text, const wchar_t* langTag, bool recordin
     SetTimer(hwnd_, kAnimTimerId, 33, nullptr);
 }
 
-void StatusPill::UpdateText(const wchar_t* text, const wchar_t* langTag, bool recording) {
+void StatusPill::UpdateText(const wchar_t* text, const wchar_t* langTag, bool recording, bool liveMode) {
     if (!hwnd_) return;
     StrCopy(text_, 512, text ? text : L"");
     UpperLang(langTag, lang_, 16);
     recording_ = recording;
+    liveMode_ = liveMode;
     RenderLayered();
 }
 
@@ -189,7 +191,7 @@ void StatusPill::RenderLayered() {
             Gdiplus::GraphicsPath p;
             UI::AddRoundRectPath(p, bx, by, 2.6f, h, 1.3f);
             Gdiplus::Color col = recording_
-                ? Gdiplus::Color(255, 245, 158, 11)
+                ? (liveMode_ ? Gdiplus::Color(255, 16, 185, 129) : Gdiplus::Color(255, 245, 158, 11))
                 : Gdiplus::Color(255, 52, 211, 153);
             Gdiplus::SolidBrush br(col);
             g.FillPath(&br, &p);

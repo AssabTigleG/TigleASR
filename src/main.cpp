@@ -312,7 +312,7 @@ static void StartDictation(AppState& app, bool hideFlyout, bool startHoldTimer) 
     app.recording = true;
     app.lastSpeechTick = GetTickCount64();
     app.flyout.SetRecording(true);
-    app.pill.Show(L"Listening...", app.cfg.language, true);
+    app.pill.Show(app.cfg.liveMode ? L"Live listening..." : L"Listening...", app.cfg.language, true, app.cfg.liveMode);
     UpdateTrayTooltip(app.hwnd, L"TigleASR (Recording...)");
     if (startHoldTimer) {
         SetTimer(app.hwnd, kHoldTimerId, 40, nullptr);
@@ -523,7 +523,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             while (*ptr && (static_cast<unsigned char>(*ptr) & 0xC0) == 0x80) ++ptr;
                         }
                         Utf8ToWide(ptr, wlive, 512);
-                        app->pill.UpdateText(wlive, app->cfg.language, true);
+                        app->pill.UpdateText(wlive, app->cfg.language, true, app->cfg.liveMode);
                     }
                     live.Free();
                 }
@@ -552,9 +552,23 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 StartDictation(*app, false, false);
             } else if (cmd == FLYOUT_STOP_MIC) {
                 StopDictation(*app);
-            } else if (cmd == ID_TRAY_HOLD_TO_TALK || cmd == FLYOUT_HOLD_MODE) {
-                app->cfg.holdToTalk = !app->cfg.holdToTalk;
-                SaveConfigInt(L"HoldToTalk", app->cfg.holdToTalk ? 1 : 0);
+            } else if (cmd == ID_TRAY_HOLD_TO_TALK || cmd == FLYOUT_MODE_HOLD) {
+                app->cfg.holdToTalk = true;
+                app->cfg.liveMode = false;
+                SaveConfigInt(L"HoldToTalk", 1);
+                SaveConfigInt(L"LiveMode", 0);
+                app->flyout.Refresh();
+            } else if (cmd == FLYOUT_MODE_TOGGLE) {
+                app->cfg.holdToTalk = false;
+                app->cfg.liveMode = false;
+                SaveConfigInt(L"HoldToTalk", 0);
+                SaveConfigInt(L"LiveMode", 0);
+                app->flyout.Refresh();
+            } else if (cmd == ID_TRAY_LIVE_MODE || cmd == FLYOUT_MODE_LIVE) {
+                app->cfg.liveMode = true;
+                app->cfg.holdToTalk = false;
+                SaveConfigInt(L"LiveMode", 1);
+                SaveConfigInt(L"HoldToTalk", 0);
                 app->flyout.Refresh();
             } else if (cmd == ID_TRAY_MOUSE_CHORD || cmd == FLYOUT_MOUSE_CHORD) {
                 app->cfg.mouseChord = !app->cfg.mouseChord;

@@ -52,7 +52,9 @@ bool FlyoutPanel::Create(HINSTANCE hInst, HWND parentHwnd, const AppConfig* cfg)
     rcLangUr_    = {242, 156, 316, 182};
     rcHotkeyBtn_ = {254, 198, 316, 224};
     rcMouseChord_= {20, 232, 328, 274};
-    rcHoldMode_  = {20, 274, 328, 316};
+    rcModeHold_  = {166, 282, 214, 308};
+    rcModeToggle_= {216, 282, 266, 308};
+    rcModeLive_  = {268, 282, 316, 308};
     rcAutoPaste_ = {20, 316, 328, 358};
 
     // Last Transcript Card (y=370..450)
@@ -133,7 +135,9 @@ void FlyoutPanel::HandleMouseMove(int x, int y) {
     else if (PtInRect(&rcLangUr_, pt))     next = FLYOUT_LANG_UR;
     else if (PtInRect(&rcHotkeyBtn_, pt))  next = 9001;
     else if (PtInRect(&rcMouseChord_, pt)) next = FLYOUT_MOUSE_CHORD;
-    else if (PtInRect(&rcHoldMode_, pt))   next = FLYOUT_HOLD_MODE;
+    else if (PtInRect(&rcModeHold_, pt))   next = FLYOUT_MODE_HOLD;
+    else if (PtInRect(&rcModeToggle_, pt)) next = FLYOUT_MODE_TOGGLE;
+    else if (PtInRect(&rcModeLive_, pt))   next = FLYOUT_MODE_LIVE;
     else if (PtInRect(&rcAutoPaste_, pt))  next = FLYOUT_AUTO_PASTE;
     else if (PtInRect(&rcLastBox_, pt))    next = FLYOUT_COPY_LAST;
 
@@ -159,7 +163,7 @@ void FlyoutPanel::HandleClick(int x, int y) {
 
     UINT cmd = 0;
     if (PtInRect(&rcDictate_, pt)) {
-        if (cfg_ && cfg_->holdToTalk && !recording_) {
+        if (cfg_ && cfg_->holdToTalk && !cfg_->liveMode && !recording_) {
             holdingButton_ = true;
             SetCapture(hwnd_);
             if (parent_) PostMessageW(parent_, WM_COMMAND, MAKEWPARAM(FLYOUT_START_MIC, 0), 0);
@@ -172,7 +176,9 @@ void FlyoutPanel::HandleClick(int x, int y) {
     else if (PtInRect(&rcLangEn_, pt))     cmd = FLYOUT_LANG_EN;
     else if (PtInRect(&rcLangUr_, pt))     cmd = FLYOUT_LANG_UR;
     else if (PtInRect(&rcMouseChord_, pt)) cmd = FLYOUT_MOUSE_CHORD;
-    else if (PtInRect(&rcHoldMode_, pt))   cmd = FLYOUT_HOLD_MODE;
+    else if (PtInRect(&rcModeHold_, pt))   cmd = FLYOUT_MODE_HOLD;
+    else if (PtInRect(&rcModeToggle_, pt)) cmd = FLYOUT_MODE_TOGGLE;
+    else if (PtInRect(&rcModeLive_, pt))   cmd = FLYOUT_MODE_LIVE;
     else if (PtInRect(&rcAutoPaste_, pt))  cmd = FLYOUT_AUTO_PASTE;
     else if (PtInRect(&rcLastBox_, pt))    cmd = FLYOUT_COPY_LAST;
 
@@ -312,7 +318,6 @@ void FlyoutPanel::Paint(HDC hdc) {
             }
         };
         drawRowHover(rcMouseChord_, FLYOUT_MOUSE_CHORD);
-        drawRowHover(rcHoldMode_,   FLYOUT_HOLD_MODE);
         drawRowHover(rcAutoPaste_,  FLYOUT_AUTO_PASTE);
 
         // Subtle dividers
@@ -336,7 +341,20 @@ void FlyoutPanel::Paint(HDC hdc) {
                           capturingHotkey_ ? UI::Colors::Primary() : UI::Colors::Outline(), 1.0f);
         UI::FillRoundRect(g, rcHotkeyBtn_, 7.0f, (hoverId_ == 9001) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
 
-        // Pill Switches for Rows 3, 4, 5
+        // Mode 3-Way Segmented Control (Hold | Toggle | Live)
+        bool isLive = cfg_ && cfg_->liveMode;
+        bool isHold = !isLive && (!cfg_ || cfg_->holdToTalk);
+        bool isToggle = !isLive && !isHold;
+        RECT segMode = {163, 279, 319, 311};
+        UI::FillRoundRect(g, segMode, 9.0f, UI::Colors::Surface0());
+        if (isHold) UI::FillRoundRect(g, rcModeHold_, 7.0f, UI::Colors::SurfaceHover());
+        else if (hoverId_ == FLYOUT_MODE_HOLD) UI::FillRoundRect(g, rcModeHold_, 7.0f, UI::Colors::Surface2());
+        if (isToggle) UI::FillRoundRect(g, rcModeToggle_, 7.0f, UI::Colors::SurfaceHover());
+        else if (hoverId_ == FLYOUT_MODE_TOGGLE) UI::FillRoundRect(g, rcModeToggle_, 7.0f, UI::Colors::Surface2());
+        if (isLive) UI::FillRoundRect(g, rcModeLive_, 7.0f, Gdiplus::Color(255, 22, 68, 52));
+        else if (hoverId_ == FLYOUT_MODE_LIVE) UI::FillRoundRect(g, rcModeLive_, 7.0f, UI::Colors::Surface2());
+
+        // Pill Switches for Rows 3 and 5
         auto drawRowSwitch = [&](RECT row, bool on) {
             RECT track = {row.right - 46, row.top + 13, row.right - 14, row.top + 29};
             UI::FillRoundRect(g, track, 8.0f, on ? UI::Colors::Primary() : UI::Colors::SurfaceHover());
@@ -345,7 +363,6 @@ void FlyoutPanel::Paint(HDC hdc) {
                            on ? Gdiplus::Color(255, 255, 255, 255) : UI::Colors::TextSecondary());
         };
         drawRowSwitch(rcMouseChord_, cfg_ && cfg_->mouseChord);
-        drawRowSwitch(rcHoldMode_,   cfg_ && cfg_->holdToTalk);
         drawRowSwitch(rcAutoPaste_,  cfg_ && cfg_->autoPaste);
 
         // Last Transcript Card
@@ -372,8 +389,8 @@ void FlyoutPanel::Paint(HDC hdc) {
     SelectObject(mem, bodyFont_);
     SetTextColor(mem, recording_ ? RGB(255, 255, 255) : RGB(20, 18, 14));
     const wchar_t* dicLbl = recording_
-        ? ((cfg_ && cfg_->holdToTalk) ? L"Release to Paste" : L"Stop Dictation")
-        : ((cfg_ && cfg_->holdToTalk) ? L"Hold to Dictate" : L"Start Dictation");
+        ? ((cfg_ && cfg_->liveMode) ? L"Stop Live" : ((cfg_ && cfg_->holdToTalk) ? L"Release to Paste" : L"Stop Dictation"))
+        : ((cfg_ && cfg_->liveMode) ? L"Start Live" : ((cfg_ && cfg_->holdToTalk) ? L"Hold to Dictate" : L"Start Dictation"));
     DrawTextW(mem, dicLbl, -1, &rcDictate_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     SetTextColor(mem, RGB(209, 213, 219));
@@ -389,8 +406,20 @@ void FlyoutPanel::Paint(HDC hdc) {
     drawRowLbl(148, 190, L"Language");
     drawRowLbl(190, 232, L"Hotkey");
     drawRowLbl(232, 274, L"Mouse Back + Fwd");
-    drawRowLbl(274, 316, L"Hold-to-Talk");
+    drawRowLbl(274, 316, L"Mode");
     drawRowLbl(316, 358, L"Auto-Paste");
+
+    bool isLive = cfg_ && cfg_->liveMode;
+    bool isHold = !isLive && (!cfg_ || cfg_->holdToTalk);
+    bool isToggle = !isLive && !isHold;
+    SelectObject(mem, smallFont_);
+    SetTextColor(mem, isHold ? RGB(243, 244, 246) : RGB(156, 163, 175));
+    DrawTextW(mem, L"Hold", -1, &rcModeHold_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(mem, isToggle ? RGB(243, 244, 246) : RGB(156, 163, 175));
+    DrawTextW(mem, L"Toggle", -1, &rcModeToggle_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(mem, isLive ? RGB(52, 211, 153) : RGB(156, 163, 175));
+    DrawTextW(mem, L"Live", -1, &rcModeLive_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(mem, bodyFont_);
 
     SetTextColor(mem, isEn ? RGB(243, 244, 246) : RGB(156, 163, 175));
     DrawTextW(mem, L"English", -1, &rcLangEn_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);

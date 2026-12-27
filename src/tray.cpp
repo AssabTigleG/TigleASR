@@ -71,7 +71,8 @@ void ShowTrayMenu(HWND hwnd, const AppConfig& cfg, bool isRecording) {
 
     AppendMenuW(menu, MF_STRING, ID_TRAY_REDEFINE_HK, L"Redefine Hotkey...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (cfg.holdToTalk ? MF_CHECKED : 0), ID_TRAY_HOLD_TO_TALK, L"Hold-to-Talk Mode (Release to Paste)");
+    AppendMenuW(menu, MF_STRING | (cfg.holdToTalk && !cfg.liveMode ? MF_CHECKED : 0), ID_TRAY_HOLD_TO_TALK, L"Hold-to-Talk Mode (Release to Paste)");
+    AppendMenuW(menu, MF_STRING | (cfg.liveMode ? MF_CHECKED : 0), ID_TRAY_LIVE_MODE, L"Live Mode (Continuous Typing)");
     AppendMenuW(menu, MF_STRING | (cfg.mouseChord ? MF_CHECKED : 0), ID_TRAY_MOUSE_CHORD, L"Mouse Back + Forward Hold-to-Talk");
     AppendMenuW(menu, MF_STRING | (cfg.autoPaste ? MF_CHECKED : 0), ID_TRAY_AUTO_PASTE, L"Auto-Paste After Dictation");
     AppendMenuW(menu, MF_STRING | (cfg.copyClipboard ? MF_CHECKED : 0), ID_TRAY_COPY_CLIP, L"Copy to Clipboard");

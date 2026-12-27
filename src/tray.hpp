@@ -26,6 +26,7 @@ enum TrayCmd : UINT {
     ID_TRAY_STARTUP        = 1012,
     ID_TRAY_OPEN_MODELS    = 1013,
     ID_TRAY_EXIT           = 1014,
+    ID_TRAY_LIVE_MODE      = 1015,
 };
 
 void AddTrayIcon(HWND hwnd, HICON hIcon, const AppConfig& cfg);
