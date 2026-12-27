@@ -8,6 +8,7 @@ static constexpr UINT WM_TRAYICON = WM_APP + 1;
 static constexpr UINT WM_HOTKEY_REDEFINED = WM_APP + 2;
 static constexpr UINT WM_MOUSE_CHORD_START = WM_APP + 3;
 static constexpr UINT WM_MOUSE_CHORD_STOP  = WM_APP + 4;
+static constexpr UINT WM_MOUSE_REPLAY      = WM_APP + 5;
 
 enum TrayCmd : UINT {
     ID_TRAY_OPEN_PANEL     = 1000,

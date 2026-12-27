@@ -21,9 +21,8 @@ static HHOOK g_mouseHook = nullptr;
 static HWND  g_hookHwnd = nullptr;
 static bool  g_x1Down = false;
 static bool  g_x2Down = false;
-static bool  g_swallowX1Up = false;
-static bool  g_swallowX2Up = false;
 static bool  g_chordActive = false;
+static bool  g_chordUsed = false;
 
 static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
     if (nCode == HC_ACTION && lp) {
@@ -32,35 +31,31 @@ static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
             return CallNextHookEx(g_mouseHook, nCode, wp, lp);
         }
         WORD btn = HIWORD(ms->mouseData);
-        if (wp == WM_XBUTTONDOWN) {
+        if (wp == WM_XBUTTONDOWN && (btn == XBUTTON1 || btn == XBUTTON2)) {
             if (btn == XBUTTON1) g_x1Down = true;
-            else if (btn == XBUTTON2) g_x2Down = true;
+            else g_x2Down = true;
 
             if (g_x1Down && g_x2Down && !g_chordActive) {
                 g_chordActive = true;
-                // Only swallow the UP for the second button whose DOWN we swallow here,
-                // so Windows never sees an unmatched DOWN without an UP.
-                if (btn == XBUTTON1) g_swallowX1Up = true;
-                else if (btn == XBUTTON2) g_swallowX2Up = true;
+                g_chordUsed = true;
                 if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_START, 0, 0);
-                return 1;
             }
-        } else if (wp == WM_XBUTTONUP) {
-            bool swallow = false;
-            if (btn == XBUTTON1) {
-                g_x1Down = false;
-                swallow = g_swallowX1Up;
-                g_swallowX1Up = false;
-            } else if (btn == XBUTTON2) {
-                g_x2Down = false;
-                swallow = g_swallowX2Up;
-                g_swallowX2Up = false;
-            }
+            return 1; // defer until release or chord
+        } else if (wp == WM_XBUTTONUP && (btn == XBUTTON1 || btn == XBUTTON2)) {
+            if (btn == XBUTTON1) g_x1Down = false;
+            else g_x2Down = false;
+
             if (g_chordActive && (!g_x1Down || !g_x2Down)) {
                 g_chordActive = false;
                 if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_STOP, 0, 0);
             }
-            if (swallow) return 1;
+            if (!g_x1Down && !g_x2Down) {
+                if (!g_chordUsed && g_hookHwnd) {
+                    PostMessageW(g_hookHwnd, WM_MOUSE_REPLAY, static_cast<WPARAM>(btn), 0);
+                }
+                g_chordUsed = false;
+            }
+            return 1;
         }
     }
     return CallNextHookEx(g_mouseHook, nCode, wp, lp);
@@ -71,18 +66,16 @@ static void SyncMouseHook(HWND hwnd, bool enable) {
     if (enable && !g_mouseHook) {
         g_x1Down = false;
         g_x2Down = false;
-        g_swallowX1Up = false;
-        g_swallowX2Up = false;
         g_chordActive = false;
+        g_chordUsed = false;
         g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, LowLevelMouseProc, GetModuleHandleW(nullptr), 0);
     } else if (!enable && g_mouseHook) {
         UnhookWindowsHookEx(g_mouseHook);
         g_mouseHook = nullptr;
         g_x1Down = false;
         g_x2Down = false;
-        g_swallowX1Up = false;
-        g_swallowX2Up = false;
         g_chordActive = false;
+        g_chordUsed = false;
     }
 }
 
@@ -351,14 +344,14 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (app->recording) {
                 StopDictation(*app);
             }
-            // Safety guard: ensure Windows never keeps XBUTTON1/XBUTTON2 stuck down
-            if (GetAsyncKeyState(VK_XBUTTON1) & 0x8000) {
-                mouse_event(MOUSEEVENTF_XUP, 0, 0, XBUTTON1, 0);
-            }
-            if (GetAsyncKeyState(VK_XBUTTON2) & 0x8000) {
-                mouse_event(MOUSEEVENTF_XUP, 0, 0, XBUTTON2, 0);
-            }
             return 0;
+
+        case WM_MOUSE_REPLAY: {
+            DWORD btn = static_cast<DWORD>(wp);
+            mouse_event(MOUSEEVENTF_XDOWN, 0, 0, btn, 0);
+            mouse_event(MOUSEEVENTF_XUP, 0, 0, btn, 0);
+            return 0;
+        }
 
         case WM_HOTKEY:
             if (wp == kHotkeyId) {
