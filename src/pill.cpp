@@ -1,13 +1,29 @@
 #include "pill.hpp"
 #include "ui_theme.hpp"
 #include "strutil.hpp"
-#include <dwmapi.h>
 
 namespace TigleASR {
 
 static constexpr const wchar_t* kPillClass = L"TigleASR_PillWnd";
-static constexpr int kPillW = 384;
-static constexpr int kPillH = 74;
+static constexpr UINT_PTR kAnimTimerId = 1;
+static constexpr int kShadowPad = 6;
+static constexpr int kPillW = 340;
+static constexpr int kPillH = 44;
+static constexpr int kSurfW = kPillW + kShadowPad * 2;
+static constexpr int kSurfH = kPillH + kShadowPad * 2;
+
+// Zero-CRT periodic triangle/sine-like wave in [-1, 1]
+static float PseudoSin(float x) {
+    // Wrap x to [0, 6.283185f]
+    constexpr float kTwoPi = 6.2831853f;
+    constexpr float kPi = 3.1415926f;
+    while (x >= kTwoPi) x -= kTwoPi;
+    while (x < 0.0f) x += kTwoPi;
+    if (x > kPi) x -= kTwoPi; // now in [-pi, pi]
+    // Bhaskara-like / parabolic sine approximation
+    float y = (4.0f / kPi) * x - (4.0f / (kPi * kPi)) * x * (x < 0.0f ? -x : x);
+    return 0.225f * (y * (y < 0.0f ? -y : y) - y) + y;
+}
 
 bool StatusPill::Create(HINSTANCE hInst) {
     WNDCLASSEXW wc = {};
@@ -19,70 +35,75 @@ bool StatusPill::Create(HINSTANCE hInst) {
     RegisterClassExW(&wc);
 
     hwnd_ = CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-        kPillClass, L"TigleASR Status",
+        WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+        kPillClass, L"TigleASR Pill",
         WS_POPUP,
-        0, 0, kPillW, kPillH,
+        0, 0, kSurfW, kSurfH,
         nullptr, nullptr, hInst, this);
-    if (!hwnd_) return false;
-
-    DWORD pref = 2; // DWMWCP_ROUND
-    DwmSetWindowAttribute(hwnd_, 33, &pref, sizeof(pref));
-
-    titleFont_ = CreateFontW(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    textFont_ = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    return true;
+    return hwnd_ != nullptr;
 }
 
 void StatusPill::Destroy() {
-    if (hwnd_) { DestroyWindow(hwnd_); hwnd_ = nullptr; }
-    if (titleFont_) { DeleteObject(titleFont_); titleFont_ = nullptr; }
-    if (textFont_) { DeleteObject(textFont_); textFont_ = nullptr; }
-}
-
-void StatusPill::PositionNearBottomRight() {
-    RECT wa = {};
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    int x = wa.right - kPillW - 16;
-    int y = wa.bottom - kPillH - 16;
-    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, kPillW, kPillH, SWP_NOACTIVATE);
-}
-
-void StatusPill::Show(const wchar_t* title, const wchar_t* text, bool recording) {
-    if (!hwnd_) return;
-    StrCopy(title_, 64, title ? title : L"");
-    StrCopy(text_, 512, text ? text : L"");
-    recording_ = recording;
-    if (!recording) level_ = 0;
-    PositionNearBottomRight();
-    ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void StatusPill::UpdateText(const wchar_t* title, const wchar_t* text, bool recording) {
-    if (!hwnd_) return;
-    StrCopy(title_, 64, title ? title : L"");
-    StrCopy(text_, 512, text ? text : L"");
-    recording_ = recording;
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void StatusPill::SetAudioLevel(int level0to100) {
-    int clamped = ClampInt(level0to100, 0, 100);
-    // Smooth rise/decay
-    level_ = (clamped > level_) ? ((level_ + clamped * 2) / 3) : ((level_ * 2 + clamped) / 3);
-    if (hwnd_ && IsWindowVisible(hwnd_)) {
-        InvalidateRect(hwnd_, nullptr, FALSE);
+    if (hwnd_) {
+        KillTimer(hwnd_, kAnimTimerId);
+        DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
     }
 }
 
+void StatusPill::PositionTopCenter() {
+    RECT wa = {};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int x = wa.left + ((wa.right - wa.left) - kSurfW) / 2;
+    int y = wa.top + 14;
+    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, kSurfW, kSurfH, SWP_NOACTIVATE);
+}
+
+static void UpperLang(const wchar_t* src, wchar_t* dst, size_t cap) {
+    if (!src || !src[0]) { StrCopy(dst, cap, L"EN"); return; }
+    size_t i = 0;
+    while (i + 1 < cap && src[i] != L'\0') {
+        wchar_t c = src[i];
+        dst[i] = (c >= L'a' && c <= L'z') ? static_cast<wchar_t>(c - L'a' + L'A') : c;
+        ++i;
+    }
+    dst[i] = L'\0';
+}
+
+void StatusPill::Show(const wchar_t* text, const wchar_t* langTag, bool recording) {
+    if (!hwnd_) return;
+    StrCopy(text_, 512, text ? text : L"");
+    UpperLang(langTag, lang_, 16);
+    recording_ = recording;
+    if (!recording) {
+        targetLevel_ = 0;
+        smoothLevel_ = 0.0f;
+    }
+    PositionTopCenter();
+    RenderLayered();
+    ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    SetTimer(hwnd_, kAnimTimerId, 33, nullptr);
+}
+
+void StatusPill::UpdateText(const wchar_t* text, const wchar_t* langTag, bool recording) {
+    if (!hwnd_) return;
+    StrCopy(text_, 512, text ? text : L"");
+    UpperLang(langTag, lang_, 16);
+    recording_ = recording;
+    RenderLayered();
+}
+
+void StatusPill::SetAudioLevel(int level0to100) {
+    targetLevel_ = ClampInt(level0to100, 0, 100);
+}
+
 void StatusPill::Hide() {
-    level_ = 0;
-    if (hwnd_) ShowWindow(hwnd_, SW_HIDE);
+    targetLevel_ = 0;
+    smoothLevel_ = 0.0f;
+    if (hwnd_) {
+        KillTimer(hwnd_, kAnimTimerId);
+        ShowWindow(hwnd_, SW_HIDE);
+    }
 }
 
 LRESULT CALLBACK StatusPill::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -95,70 +116,123 @@ LRESULT CALLBACK StatusPill::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
     if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
 
-    switch (msg) {
-        case WM_ERASEBKGND:
-            return 1;
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC hdc = BeginPaint(hwnd, &ps);
-            self->Paint(hdc);
-            EndPaint(hwnd, &ps);
-            return 0;
-        }
+    if (msg == WM_TIMER && wp == kAnimTimerId) {
+        self->phase_ += 0.24f;
+        if (self->phase_ > 62.8318f) self->phase_ -= 62.8318f;
+        float tgt = static_cast<float>(self->targetLevel_);
+        self->smoothLevel_ += (tgt - self->smoothLevel_) * 0.30f;
+        self->RenderLayered();
+        return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void StatusPill::Paint(HDC hdc) {
-    HDC mem = CreateCompatibleDC(hdc);
-    HBITMAP bmp = CreateCompatibleBitmap(hdc, kPillW, kPillH);
-    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+void StatusPill::RenderLayered() {
+    if (!hwnd_) return;
+
+    BITMAPINFO bmi = {};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = kSurfW;
+    bmi.bmiHeader.biHeight = -kSurfH; // top-down
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    void* bits = nullptr;
+    HDC screenDC = GetDC(nullptr);
+    HDC memDC = CreateCompatibleDC(screenDC);
+    HBITMAP bmp = CreateDIBSection(screenDC, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp) {
+        DeleteDC(memDC);
+        ReleaseDC(nullptr, screenDC);
+        return;
+    }
+    HGDIOBJ oldBmp = SelectObject(memDC, bmp);
 
     {
-        Gdiplus::Graphics g(mem);
+        Gdiplus::Graphics g(memDC);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        g.Clear(Gdiplus::Color(0, 0, 0, 0));
 
-        RECT full = {0, 0, kPillW, kPillH};
-        UI::DrawRoundRect(g, full, 0.0f, UI::Colors::Surface0(), UI::Colors::Outline(), 1.0f);
+        // Subtle soft shadow
+        RECT sh1 = {kShadowPad - 2, kShadowPad, kShadowPad + kPillW + 2, kShadowPad + kPillH + 4};
+        UI::FillRoundRect(g, sh1, 24.0f, Gdiplus::Color(48, 0, 0, 0));
+        RECT sh2 = {kShadowPad, kShadowPad + 1, kShadowPad + kPillW, kShadowPad + kPillH + 2};
+        UI::FillRoundRect(g, sh2, 22.0f, Gdiplus::Color(70, 0, 0, 0));
 
-        // Tonal circular mic badge
-        Gdiplus::Color badgeBg = recording_ ? UI::Colors::PrimaryTonal() : UI::Colors::Surface2();
-        Gdiplus::Color badgeFg = recording_ ? UI::Colors::Primary() : UI::Colors::TextSecondary();
-        UI::FillCircle(g, 24.0f, 23.0f, 12.0f, badgeBg);
-        UI::DrawMicIcon(g, 24.0f, 23.0f, badgeFg);
+        // True capsule body
+        RECT body = {kShadowPad, kShadowPad, kShadowPad + kPillW, kShadowPad + kPillH};
+        UI::DrawRoundRect(g, body, 22.0f,
+                          Gdiplus::Color(244, 19, 20, 24),
+                          Gdiplus::Color(255, 58, 61, 74), 1.0f);
 
-        // 5-bar live audio level meter on the right
-        if (recording_) {
-            static constexpr int kWeights[5] = {45, 80, 100, 75, 40};
-            for (int i = 0; i < 5; ++i) {
-                int h = 4 + (level_ * kWeights[i] * 14) / 10000;
-                if (h > 18) h = 18;
-                int x = kPillW - 44 + i * 6;
-                int y = 23 - h / 2;
-                RECT barRc = {x, y, x + 3, y + h};
-                Gdiplus::Color barCol = (level_ > 10) ? UI::Colors::Primary() : UI::Colors::Outline();
-                UI::FillRoundRect(g, barRc, 1.5f, barCol);
-            }
+        // 9-bar live waveform on the left
+        static constexpr int kBarCount = 9;
+        static constexpr float kEnvelope[kBarCount] = {0.38f, 0.58f, 0.80f, 0.96f, 1.0f, 0.96f, 0.80f, 0.58f, 0.38f};
+        float amp = recording_ ? (0.14f + (smoothLevel_ / 100.0f) * 0.86f) : 0.25f;
+        float cy = static_cast<float>(kShadowPad) + kPillH * 0.5f;
+        float startX = static_cast<float>(kShadowPad) + 18.0f;
+
+        for (int i = 0; i < kBarCount; ++i) {
+            float s = PseudoSin(phase_ + static_cast<float>(i) * 0.72f);
+            float norm = 0.5f + 0.5f * s;
+            float h = 4.0f + (16.0f * kEnvelope[i] * amp * (0.35f + 0.65f * norm));
+            if (h > 22.0f) h = 22.0f;
+            float bx = startX + static_cast<float>(i) * 5.0f;
+            float by = cy - h * 0.5f;
+            Gdiplus::GraphicsPath p;
+            UI::AddRoundRectPath(p, bx, by, 2.6f, h, 1.3f);
+            Gdiplus::Color col = recording_
+                ? Gdiplus::Color(255, 245, 158, 11)
+                : Gdiplus::Color(255, 52, 211, 153);
+            Gdiplus::SolidBrush br(col);
+            g.FillPath(&br, &p);
         }
+
+        // Language micro-pill on the right
+        RECT langRc = {kShadowPad + kPillW - 40, kShadowPad + 12, kShadowPad + kPillW - 12, kShadowPad + 32};
+        UI::FillRoundRect(g, langRc, 6.0f, Gdiplus::Color(255, 34, 36, 44));
+
+        Gdiplus::FontFamily ff(L"Segoe UI");
+        Gdiplus::Font langFont(&ff, 9.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+        Gdiplus::SolidBrush langBr(Gdiplus::Color(255, 156, 163, 175));
+        Gdiplus::StringFormat sfCenter;
+        sfCenter.SetAlignment(Gdiplus::StringAlignmentCenter);
+        sfCenter.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+        Gdiplus::RectF langRf(static_cast<float>(langRc.left), static_cast<float>(langRc.top),
+                              static_cast<float>(langRc.right - langRc.left),
+                              static_cast<float>(langRc.bottom - langRc.top));
+        g.DrawString(lang_, -1, &langFont, langRf, &sfCenter, &langBr);
+
+        // Live transcript / status text in center
+        bool hasWords = text_[0] != L'\0';
+        Gdiplus::Font textFont(&ff, 13.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+        Gdiplus::SolidBrush textBr(hasWords ? Gdiplus::Color(255, 243, 244, 246)
+                                            : Gdiplus::Color(255, 156, 163, 175));
+        Gdiplus::StringFormat sfLeft;
+        sfLeft.SetAlignment(Gdiplus::StringAlignmentNear);
+        sfLeft.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+        sfLeft.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+        sfLeft.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+
+        Gdiplus::RectF textRf(static_cast<float>(kShadowPad + 72),
+                              static_cast<float>(kShadowPad),
+                              static_cast<float>(kPillW - 118),
+                              static_cast<float>(kPillH));
+        g.DrawString(hasWords ? text_ : L"Listening...", -1, &textFont, textRf, &sfLeft, &textBr);
     }
 
-    SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, RGB(243, 244, 246));
-    HGDIOBJ oldFont = SelectObject(mem, titleFont_);
-    RECT trc = {44, 13, kPillW - 52, 33};
-    DrawTextW(mem, title_, -1, &trc, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    POINT ptSrc = {0, 0};
+    SIZE sz = {kSurfW, kSurfH};
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    UpdateLayeredWindow(hwnd_, screenDC, nullptr, &sz, memDC, &ptSrc, 0, &bf, ULW_ALPHA);
 
-    SetTextColor(mem, RGB(156, 163, 175));
-    SelectObject(mem, textFont_);
-    RECT brc = {16, 41, kPillW - 16, kPillH - 12};
-    DrawTextW(mem, text_[0] ? text_ : L"Speak now...", -1, &brc, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-
-    SelectObject(mem, oldFont);
-    BitBlt(hdc, 0, 0, kPillW, kPillH, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, oldBmp);
+    SelectObject(memDC, oldBmp);
     DeleteObject(bmp);
-    DeleteDC(mem);
+    DeleteDC(memDC);
+    ReleaseDC(nullptr, screenDC);
 }
 
 } // namespace TigleASR

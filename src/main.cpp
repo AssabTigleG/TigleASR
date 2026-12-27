@@ -140,12 +140,9 @@ static void SetLanguageAndModel(AppState& app, const wchar_t* lang) {
 static void StartDictation(AppState& app, bool hideFlyout, bool startHoldTimer) {
     if (app.recording) return;
     wchar_t err[256] = {};
-    wchar_t hk[64], sub[96];
-    FormatHotkeyName(app.cfg.hotkeyMods, app.cfg.hotkeyVk, hk, 64);
-    wsprintfW(sub, app.cfg.holdToTalk ? L"Speak now... (release %s to paste)" : L"Speak now... (%s to stop)", hk);
 
     if (hideFlyout) app.flyout.Hide();
-    app.pill.Show(L"TigleASR  •  Loading model...", L"Preparing engine...", false);
+    app.pill.Show(L"Loading model...", app.cfg.language, false);
     if (!app.engine.EnsureLoaded(app.cfg.modelFile, app.cfg.threads, err, 256)) {
         app.pill.Hide();
         app.flyout.SetStatusText(L"Model Error");
@@ -165,9 +162,7 @@ static void StartDictation(AppState& app, bool hideFlyout, bool startHoldTimer) 
     }
     app.recording = true;
     app.flyout.SetRecording(true);
-    wchar_t title[64];
-    wsprintfW(title, L"TigleASR  •  Listening (%s)", app.cfg.language);
-    app.pill.Show(title, sub, true);
+    app.pill.Show(L"Listening...", app.cfg.language, true);
     UpdateTrayTooltip(app.hwnd, L"TigleASR (Recording...)");
     if (startHoldTimer) {
         SetTimer(app.hwnd, kHoldTimerId, 40, nullptr);
@@ -179,7 +174,7 @@ static void StopDictation(AppState& app) {
     KillTimer(app.hwnd, kHoldTimerId);
     app.recording = false;
     app.mic.Stop();
-    app.pill.UpdateText(L"TigleASR  •  Finalizing...", L"Running full-context pass...", false);
+    app.pill.UpdateText(L"Finalizing...", app.cfg.language, false);
 
     Utf8Buf finalText;
     app.engine.FinishSession(finalText);
@@ -224,7 +219,7 @@ static void HandleTranscribeFile(AppState& app, bool asSrt) {
     if (!GetOpenFileNameW(&ofn)) return;
 
     wchar_t err[256] = {};
-    app.pill.Show(L"TigleASR  •  Transcribing File...", filePath, false);
+    app.pill.Show(L"Transcribing file...", app.cfg.language, false);
     if (!app.engine.EnsureLoaded(app.cfg.modelFile, app.cfg.threads, err, 256)) {
         app.pill.Hide();
         ShowTrayBalloon(app.hwnd, L"TigleASR Error", err, NIIF_ERROR);
@@ -334,9 +329,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             while (*ptr && (static_cast<unsigned char>(*ptr) & 0xC0) == 0x80) ++ptr;
                         }
                         Utf8ToWide(ptr, wlive, 512);
-                        wchar_t title[64];
-                        wsprintfW(title, L"TigleASR  •  Listening (%s)", app->cfg.language);
-                        app->pill.UpdateText(title, wlive, true);
+                        app->pill.UpdateText(wlive, app->cfg.language, true);
                     }
                     live.Free();
                 }
