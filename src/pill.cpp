@@ -168,10 +168,14 @@ void StatusPill::RenderLayered() {
                           Gdiplus::Color(244, 19, 20, 24),
                           Gdiplus::Color(255, 58, 61, 74), 1.0f);
 
-        // 9-bar live waveform on the left
+        // 9-bar live waveform on the left with perceptual speech boost
         static constexpr int kBarCount = 9;
         static constexpr float kEnvelope[kBarCount] = {0.38f, 0.58f, 0.80f, 0.96f, 1.0f, 0.96f, 0.80f, 0.58f, 0.38f};
-        float amp = recording_ ? (0.14f + (smoothLevel_ / 100.0f) * 0.86f) : 0.25f;
+        float normLvl = smoothLevel_ / 100.0f;
+        if (normLvl > 1.0f) normLvl = 1.0f;
+        float inv = 1.0f - normLvl;
+        float boosted = 1.0f - inv * inv * inv; // cubic ease-out boosts normal speech
+        float amp = recording_ ? (0.14f + boosted * 0.86f) : 0.25f;
         float cy = static_cast<float>(kShadowPad) + kPillH * 0.5f;
         float startX = static_cast<float>(kShadowPad) + 18.0f;
 
@@ -191,9 +195,9 @@ void StatusPill::RenderLayered() {
             g.FillPath(&br, &p);
         }
 
-        // Language micro-pill on the right
-        RECT langRc = {kShadowPad + kPillW - 40, kShadowPad + 12, kShadowPad + kPillW - 12, kShadowPad + 32};
-        UI::FillRoundRect(g, langRc, 6.0f, Gdiplus::Color(255, 34, 36, 44));
+        // Harmonized EN/UR full-pill badge inset from capsule curve
+        RECT langRc = {kShadowPad + kPillW - 44, kShadowPad + 12, kShadowPad + kPillW - 14, kShadowPad + 32};
+        UI::FillRoundRect(g, langRc, 10.0f, Gdiplus::Color(255, 34, 36, 44));
 
         Gdiplus::FontFamily ff(L"Segoe UI");
         Gdiplus::Font langFont(&ff, 9.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
@@ -219,7 +223,7 @@ void StatusPill::RenderLayered() {
 
         Gdiplus::RectF textRf(static_cast<float>(kShadowPad + 72),
                               static_cast<float>(kShadowPad),
-                              static_cast<float>(kPillW - 118),
+                              static_cast<float>(kPillW - 122),
                               static_cast<float>(kPillH));
         g.DrawString(hasWords ? text_ : L"Listening...", -1, &textFont, textRf, &sfLeft, &textBr);
     }
