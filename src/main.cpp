@@ -319,7 +319,9 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case MM_WIM_DATA: {
             if (app->recording) {
                 float pcm[MicCapture::kBufSamples];
-                size_t n = app->mic.HandleWimData(lp, pcm, MicCapture::kBufSamples);
+                int level = 0;
+                size_t n = app->mic.HandleWimData(lp, pcm, MicCapture::kBufSamples, &level);
+                app->pill.SetAudioLevel(level);
                 if (n > 0) {
                     app->engine.PushSessionAudio(pcm, n);
                     Utf8Buf live;

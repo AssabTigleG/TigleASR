@@ -16,7 +16,7 @@ public:
     bool IsActive() const { return active_; }
 
     // Called from WndProc on MM_WIM_DATA; converts PCM16 -> float and returns sample count.
-    size_t HandleWimData(LPARAM lParam, float* outFloat, size_t outCap);
+    size_t HandleWimData(LPARAM lParam, float* outFloat, size_t outCap, int* outLevel0to100 = nullptr);
 
 private:
     HWAVEIN hWaveIn_ = nullptr;

@@ -75,15 +75,24 @@ void MicCapture::Stop() {
     }
 }
 
-size_t MicCapture::HandleWimData(LPARAM lParam, float* outFloat, size_t outCap) {
+size_t MicCapture::HandleWimData(LPARAM lParam, float* outFloat, size_t outCap, int* outLevel0to100) {
     WAVEHDR* hdr = reinterpret_cast<WAVEHDR*>(lParam);
     if (!hdr || !active_ || stopping_) return 0;
 
     size_t samples = hdr->dwBytesRecorded / sizeof(short);
     if (samples > outCap) samples = outCap;
     const short* pcm = reinterpret_cast<const short*>(hdr->lpData);
+    int peak = 0;
     for (size_t i = 0; i < samples; ++i) {
-        outFloat[i] = static_cast<float>(pcm[i]) * (1.0f / 32768.0f);
+        int s = pcm[i];
+        int a = s < 0 ? -s : s;
+        if (a > peak) peak = a;
+        outFloat[i] = static_cast<float>(s) * (1.0f / 32768.0f);
+    }
+    if (outLevel0to100) {
+        int lvl = (peak * 100) / 14000; // boost normal speech visibility
+        if (lvl > 100) lvl = 100;
+        *outLevel0to100 = lvl;
     }
 
     if (active_ && !stopping_ && hWaveIn_) {

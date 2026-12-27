@@ -9,6 +9,7 @@ public:
     void Destroy();
     void Show(const wchar_t* title, const wchar_t* text, bool recording);
     void UpdateText(const wchar_t* title, const wchar_t* text, bool recording);
+    void SetAudioLevel(int level0to100);
     void Hide();
 
 private:
@@ -22,6 +23,7 @@ private:
     wchar_t title_[64] = {};
     wchar_t text_[512] = {};
     bool recording_ = false;
+    int level_ = 0;
 };
 
 } // namespace TigleASR

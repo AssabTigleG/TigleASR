@@ -1,12 +1,13 @@
 #include "pill.hpp"
+#include "ui_theme.hpp"
 #include "strutil.hpp"
 #include <dwmapi.h>
 
 namespace TigleASR {
 
 static constexpr const wchar_t* kPillClass = L"TigleASR_PillWnd";
-static constexpr int kPillW = 360;
-static constexpr int kPillH = 68;
+static constexpr int kPillW = 384;
+static constexpr int kPillH = 74;
 
 bool StatusPill::Create(HINSTANCE hInst) {
     WNDCLASSEXW wc = {};
@@ -25,9 +26,8 @@ bool StatusPill::Create(HINSTANCE hInst) {
         nullptr, nullptr, hInst, this);
     if (!hwnd_) return false;
 
-    // Rounded corners on Windows 11
     DWORD pref = 2; // DWMWCP_ROUND
-    DwmSetWindowAttribute(hwnd_, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &pref, sizeof(pref));
+    DwmSetWindowAttribute(hwnd_, 33, &pref, sizeof(pref));
 
     titleFont_ = CreateFontW(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -57,6 +57,7 @@ void StatusPill::Show(const wchar_t* title, const wchar_t* text, bool recording)
     StrCopy(title_, 64, title ? title : L"");
     StrCopy(text_, 512, text ? text : L"");
     recording_ = recording;
+    if (!recording) level_ = 0;
     PositionNearBottomRight();
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -70,7 +71,17 @@ void StatusPill::UpdateText(const wchar_t* title, const wchar_t* text, bool reco
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+void StatusPill::SetAudioLevel(int level0to100) {
+    int clamped = ClampInt(level0to100, 0, 100);
+    // Smooth rise/decay
+    level_ = (clamped > level_) ? ((level_ + clamped * 2) / 3) : ((level_ * 2 + clamped) / 3);
+    if (hwnd_ && IsWindowVisible(hwnd_)) {
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+}
+
 void StatusPill::Hide() {
+    level_ = 0;
     if (hwnd_) ShowWindow(hwnd_, SW_HIDE);
 }
 
@@ -103,40 +114,44 @@ void StatusPill::Paint(HDC hdc) {
     HBITMAP bmp = CreateCompatibleBitmap(hdc, kPillW, kPillH);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
 
-    RECT rc = {0, 0, kPillW, kPillH};
-    HBRUSH bg = CreateSolidBrush(RGB(22, 22, 26));
-    FillRect(mem, &rc, bg);
-    DeleteObject(bg);
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
 
-    HPEN border = CreatePen(PS_SOLID, 1, RGB(52, 52, 60));
-    HGDIOBJ oldPen = SelectObject(mem, border);
-    HGDIOBJ oldBr = SelectObject(mem, GetStockObject(NULL_BRUSH));
-    Rectangle(mem, 0, 0, kPillW, kPillH);
-    SelectObject(mem, oldBr);
-    SelectObject(mem, oldPen);
-    DeleteObject(border);
+        RECT full = {0, 0, kPillW, kPillH};
+        UI::DrawRoundRect(g, full, 0.0f, UI::Colors::Surface0(), UI::Colors::Outline(), 1.0f);
 
-    // Status dot (amber when recording, emerald when processing)
-    COLORREF dotCol = recording_ ? RGB(245, 158, 11) : RGB(52, 211, 153);
-    HBRUSH dotBr = CreateSolidBrush(dotCol);
-    HPEN dotPen = CreatePen(PS_SOLID, 1, dotCol);
-    oldBr = SelectObject(mem, dotBr);
-    oldPen = SelectObject(mem, dotPen);
-    Ellipse(mem, 14, 15, 24, 25);
-    SelectObject(mem, oldBr);
-    SelectObject(mem, oldPen);
-    DeleteObject(dotBr);
-    DeleteObject(dotPen);
+        // Tonal circular mic badge
+        Gdiplus::Color badgeBg = recording_ ? UI::Colors::PrimaryTonal() : UI::Colors::Surface2();
+        Gdiplus::Color badgeFg = recording_ ? UI::Colors::Primary() : UI::Colors::TextSecondary();
+        UI::FillCircle(g, 24.0f, 23.0f, 12.0f, badgeBg);
+        UI::DrawMicIcon(g, 24.0f, 23.0f, badgeFg);
+
+        // 5-bar live audio level meter on the right
+        if (recording_) {
+            static constexpr int kWeights[5] = {45, 80, 100, 75, 40};
+            for (int i = 0; i < 5; ++i) {
+                int h = 4 + (level_ * kWeights[i] * 14) / 10000;
+                if (h > 18) h = 18;
+                int x = kPillW - 44 + i * 6;
+                int y = 23 - h / 2;
+                RECT barRc = {x, y, x + 3, y + h};
+                Gdiplus::Color barCol = (level_ > 10) ? UI::Colors::Primary() : UI::Colors::Outline();
+                UI::FillRoundRect(g, barRc, 1.5f, barCol);
+            }
+        }
+    }
 
     SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, RGB(244, 244, 245));
+    SetTextColor(mem, RGB(243, 244, 246));
     HGDIOBJ oldFont = SelectObject(mem, titleFont_);
-    RECT trc = {32, 11, kPillW - 14, 30};
+    RECT trc = {44, 13, kPillW - 52, 33};
     DrawTextW(mem, title_, -1, &trc, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
-    SetTextColor(mem, RGB(180, 180, 190));
+    SetTextColor(mem, RGB(156, 163, 175));
     SelectObject(mem, textFont_);
-    RECT brc = {14, 33, kPillW - 14, kPillH - 10};
+    RECT brc = {16, 41, kPillW - 16, kPillH - 12};
     DrawTextW(mem, text_[0] ? text_ : L"Speak now...", -1, &brc, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     SelectObject(mem, oldFont);
