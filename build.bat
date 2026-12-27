@@ -37,7 +37,7 @@ cl.exe /nologo /O1 /Oi /GS- /Gs65536 /GR- /GL /Gy /W4 /permissive- /utf-8 /std:c
     src\main.cpp src\config.cpp src\asr_engine.cpp src\audio_input.cpp src\pill.cpp src\flyout.cpp src\tray.cpp ^
     crt_stubs.obj bin\resource.res ^
     /link /SUBSYSTEM:WINDOWS /NODEFAULTLIB /ENTRY:wWinMainCRTStartup /LTCG /OPT:REF /OPT:ICF /OUT:bin\TigleASR.exe ^
-    kernel32.lib user32.lib gdi32.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib winmm.lib dwmapi.lib mfplat.lib mfreadwrite.lib mf.lib mfuuid.lib
+    kernel32.lib user32.lib gdi32.lib gdiplus.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib winmm.lib dwmapi.lib mfplat.lib mfreadwrite.lib mf.lib mfuuid.lib
 
 if %ERRORLEVEL% equ 0 (
     echo.

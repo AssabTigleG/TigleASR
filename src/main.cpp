@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <gdiplus.h>
 #include <shellapi.h>
 #include <commdlg.h>
 #include "resource.h"
@@ -520,6 +521,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
 
     AppState* app = static_cast<AppState*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(AppState)));
     if (!app) return 1;
+
+    ULONG_PTR gdiplusToken = 0;
+    Gdiplus::GdiplusStartupInput gdipIn;
+    Gdiplus::GdiplusStartup(&gdiplusToken, &gdipIn, nullptr);
+
     app->hInst = hInst;
     LoadConfig(app->cfg);
 
@@ -533,7 +539,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     app->hwnd = CreateWindowExW(0, kMainClass, L"TigleASR", 0, 0, 0, 0, 0,
                                 HWND_MESSAGE, nullptr, hInst, app);
     if (!app->hwnd) {
-        HeapFree(GetProcessHeap(), 0, app);
+        Gdiplus::GdiplusShutdown(gdiplusToken);
+    HeapFree(GetProcessHeap(), 0, app);
         return 1;
     }
 
@@ -565,6 +572,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         DispatchMessageW(&msg);
     }
 
+    Gdiplus::GdiplusShutdown(gdiplusToken);
     HeapFree(GetProcessHeap(), 0, app);
     if (hMutex) CloseHandle(hMutex);
     return static_cast<int>(msg.wParam);
