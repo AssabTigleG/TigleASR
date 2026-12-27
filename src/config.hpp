@@ -9,6 +9,7 @@ struct AppConfig {
     wchar_t language[32] = L"en";
     wchar_t modelFile[MAX_PATH] = L"en-es-it-pt.tzf";
     bool holdToTalk = true;
+    bool liveMode = false; // Continuous real-time typing mode
     bool mouseChord = true; // Hold Mouse Back + Forward (X1+X2) simultaneously
     bool autoPaste = true;
     bool copyClipboard = true;

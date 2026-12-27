@@ -26,6 +26,7 @@ void LoadConfig(AppConfig& cfg) {
     GetPrivateProfileStringW(L"TigleASR", L"Language", L"en", cfg.language, 32, ini);
     GetPrivateProfileStringW(L"TigleASR", L"ModelFile", ModelForLanguage(cfg.language), cfg.modelFile, MAX_PATH, ini);
     cfg.holdToTalk = GetPrivateProfileIntW(L"TigleASR", L"HoldToTalk", 1, ini) != 0;
+    cfg.liveMode = GetPrivateProfileIntW(L"TigleASR", L"LiveMode", 0, ini) != 0;
     cfg.mouseChord = GetPrivateProfileIntW(L"TigleASR", L"MouseChord", 1, ini) != 0;
     cfg.autoPaste = GetPrivateProfileIntW(L"TigleASR", L"AutoPaste", 1, ini) != 0;
     cfg.copyClipboard = GetPrivateProfileIntW(L"TigleASR", L"CopyClipboard", 1, ini) != 0;

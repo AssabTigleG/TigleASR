@@ -90,6 +90,7 @@ struct AppState {
     FlyoutPanel flyout;
     wchar_t lastTranscript[512] = {};
     bool recording = false;
+    ULONGLONG lastSpeechTick = 0;
 };
 
 static bool CopyUtf8ToClipboard(HWND hwnd, const char* utf8) {
@@ -128,6 +129,91 @@ static bool CopyWideToClipboard(HWND hwnd, const wchar_t* text) {
     char utf8[2048];
     WideToUtf8(text, utf8, sizeof(utf8));
     return CopyUtf8ToClipboard(hwnd, utf8);
+}
+
+static void SendReturnKey() {
+    INPUT in[2] = {};
+    in[0].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = VK_RETURN;
+    in[1].type = INPUT_KEYBOARD;
+    in[1].ki.wVk = VK_RETURN;
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof(INPUT));
+}
+
+static void TypeUtf8Text(const char* utf8) {
+    if (!utf8 || utf8[0] == '\0') return;
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, nullptr, 0);
+    if (wlen <= 1) return;
+    wchar_t* wbuf = static_cast<wchar_t*>(HeapAlloc(GetProcessHeap(), 0, static_cast<SIZE_T>(wlen) * sizeof(wchar_t)));
+    if (!wbuf) return;
+    MultiByteToWideChar(CP_UTF8, 0, utf8, -1, wbuf, wlen);
+
+    INPUT batch[32] = {};
+    int count = 0;
+    auto flush = [&]() {
+        if (count > 0) {
+            SendInput(static_cast<UINT>(count), batch, sizeof(INPUT));
+            count = 0;
+        }
+    };
+
+    for (int i = 0; i < wlen - 1; ++i) {
+        wchar_t ch = wbuf[i];
+        if (ch == L'\r') continue;
+        if (ch == L'\n') {
+            flush();
+            SendReturnKey();
+            continue;
+        }
+        batch[count] = {};
+        batch[count].type = INPUT_KEYBOARD;
+        batch[count].ki.wScan = ch;
+        batch[count].ki.dwFlags = KEYEVENTF_UNICODE;
+        ++count;
+        batch[count] = {};
+        batch[count].type = INPUT_KEYBOARD;
+        batch[count].ki.wScan = ch;
+        batch[count].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+        ++count;
+        if (count >= 30) flush();
+    }
+    flush();
+    HeapFree(GetProcessHeap(), 0, wbuf);
+}
+
+static bool MatchVoiceCommand(const char* s, const char* cmd) {
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') ++s;
+    while (*s && *cmd) {
+        char a = (*s >= 'A' && *s <= 'Z') ? static_cast<char>(*s - 'A' + 'a') : *s;
+        if (a != *cmd) return false;
+        ++s; ++cmd;
+    }
+    if (*cmd != '\0') return false;
+    while (*s == ' ' || *s == '.' || *s == ',' || *s == '!' || *s == '?' || *s == '\n' || *s == '\r') ++s;
+    return *s == '\0';
+}
+
+static void StopDictation(AppState& app);
+
+static void HandleLiveDelta(AppState& app, const Utf8Buf& delta) {
+    if (!delta.data || delta.len == 0) return;
+    if (MatchVoiceCommand(delta.data, "stop dictation")) {
+        StopDictation(app);
+        return;
+    }
+    if (MatchVoiceCommand(delta.data, "new paragraph")) {
+        SendReturnKey();
+        SendReturnKey();
+        return;
+    }
+    if (MatchVoiceCommand(delta.data, "new line") || MatchVoiceCommand(delta.data, "newline")) {
+        SendReturnKey();
+        return;
+    }
+    if (app.cfg.autoPaste) {
+        TypeUtf8Text(delta.data);
+    }
 }
 
 static void SendCtrlV() {
@@ -224,6 +310,7 @@ static void StartDictation(AppState& app, bool hideFlyout, bool startHoldTimer) 
         return;
     }
     app.recording = true;
+    app.lastSpeechTick = GetTickCount64();
     app.flyout.SetRecording(true);
     app.pill.Show(L"Listening...", app.cfg.language, true);
     UpdateTrayTooltip(app.hwnd, L"TigleASR (Recording...)");
@@ -254,10 +341,13 @@ static void StopDictation(AppState& app) {
     if (finalText.data && finalText.len > 0) {
         Utf8ToWide(finalText.data, app.lastTranscript, 512);
         app.flyout.SetLastTranscript(app.lastTranscript);
-        if (app.cfg.copyClipboard || app.cfg.autoPaste) {
+        if (app.cfg.copyClipboard || (app.cfg.autoPaste && !app.cfg.liveMode)) {
             CopyUtf8ToClipboard(app.hwnd, finalText.data);
         }
-        if (app.cfg.autoPaste) {
+        if (app.cfg.liveMode) {
+            const Utf8Buf& rem = app.engine.GetLastCommitDelta();
+            if (rem.len > 0) HandleLiveDelta(app, rem);
+        } else if (app.cfg.autoPaste) {
             SendCtrlV();
         }
     }
@@ -366,7 +456,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_HOTKEY:
             if (wp == kHotkeyId) {
-                if (app->cfg.holdToTalk) {
+                if (app->cfg.holdToTalk && !app->cfg.liveMode) {
                     if (!app->recording) StartDictation(*app, true, true);
                 } else {
                     ToggleDictation(*app);
@@ -411,6 +501,18 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->pill.SetAudioLevel(level);
                 if (n > 0) {
                     app->engine.PushSessionAudio(pcm, n);
+                    if (app->cfg.liveMode) {
+                        if (level > 8) app->lastSpeechTick = GetTickCount64();
+                        if (GetTickCount64() - app->lastSpeechTick > 30000ULL) {
+                            StopDictation(*app);
+                            return 0;
+                        }
+                        const Utf8Buf& delta = app->engine.GetLastCommitDelta();
+                        if (delta.len > 0) {
+                            HandleLiveDelta(*app, delta);
+                            if (!app->recording) return 0;
+                        }
+                    }
                     Utf8Buf live;
                     app->engine.GetLiveText(live);
                     if (live.data && live.len > 0) {
