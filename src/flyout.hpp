@@ -18,6 +18,7 @@ enum FlyoutAction : UINT {
     FLYOUT_START_MIC  = 2011,
     FLYOUT_STOP_MIC   = 2012,
     FLYOUT_HOLD_MODE  = 2013,
+    FLYOUT_MOUSE_CHORD= 2014,
 };
 
 class FlyoutPanel {

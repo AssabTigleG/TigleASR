@@ -17,6 +17,57 @@ static constexpr int kHotkeyId = 1;
 static constexpr UINT_PTR kHoldTimerId = 1;
 static constexpr const wchar_t* kMainClass = L"TigleASR_MainWnd";
 
+static HHOOK g_mouseHook = nullptr;
+static HWND  g_hookHwnd = nullptr;
+static bool  g_x1Down = false;
+static bool  g_x2Down = false;
+static bool  g_chordActive = false;
+
+static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
+    if (nCode == HC_ACTION && lp) {
+        const auto* ms = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp);
+        WORD btn = HIWORD(ms->mouseData);
+        if (wp == WM_XBUTTONDOWN) {
+            if (btn == XBUTTON1) g_x1Down = true;
+            else if (btn == XBUTTON2) g_x2Down = true;
+            if (g_x1Down && g_x2Down && !g_chordActive) {
+                g_chordActive = true;
+                if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_START, 0, 0);
+                return 1; // swallow second button press
+            }
+        } else if (wp == WM_XBUTTONUP) {
+            if (btn == XBUTTON1) g_x1Down = false;
+            else if (btn == XBUTTON2) g_x2Down = false;
+            if (g_chordActive) {
+                if (!g_x1Down || !g_x2Down) {
+                    if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_STOP, 0, 0);
+                }
+                if (!g_x1Down && !g_x2Down) {
+                    g_chordActive = false;
+                }
+                return 1; // swallow release of chord buttons
+            }
+        }
+    }
+    return CallNextHookEx(g_mouseHook, nCode, wp, lp);
+}
+
+static void SyncMouseHook(HWND hwnd, bool enable) {
+    g_hookHwnd = hwnd;
+    if (enable && !g_mouseHook) {
+        g_x1Down = false;
+        g_x2Down = false;
+        g_chordActive = false;
+        g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, LowLevelMouseProc, GetModuleHandleW(nullptr), 0);
+    } else if (!enable && g_mouseHook) {
+        UnhookWindowsHookEx(g_mouseHook);
+        g_mouseHook = nullptr;
+        g_x1Down = false;
+        g_x2Down = false;
+        g_chordActive = false;
+    }
+}
+
 struct AppState {
     HINSTANCE hInst = nullptr;
     HWND hwnd = nullptr;
@@ -272,6 +323,18 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (!app) return DefWindowProcW(hwnd, msg, wp, lp);
 
     switch (msg) {
+        case WM_MOUSE_CHORD_START:
+            if (app->cfg.mouseChord && !app->recording) {
+                StartDictation(*app, true, false);
+            }
+            return 0;
+
+        case WM_MOUSE_CHORD_STOP:
+            if (app->recording) {
+                StopDictation(*app);
+            }
+            return 0;
+
         case WM_HOTKEY:
             if (wp == kHotkeyId) {
                 if (app->cfg.holdToTalk) {
@@ -362,6 +425,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 app->cfg.holdToTalk = !app->cfg.holdToTalk;
                 SaveConfigInt(L"HoldToTalk", app->cfg.holdToTalk ? 1 : 0);
                 app->flyout.Refresh();
+            } else if (cmd == ID_TRAY_MOUSE_CHORD || cmd == FLYOUT_MOUSE_CHORD) {
+                app->cfg.mouseChord = !app->cfg.mouseChord;
+                SaveConfigInt(L"MouseChord", app->cfg.mouseChord ? 1 : 0);
+                SyncMouseHook(hwnd, app->cfg.mouseChord);
+                app->flyout.Refresh();
             } else if (cmd == ID_TRAY_TRANSCRIBE_TXT || cmd == FLYOUT_FILE_TXT) {
                 HandleTranscribeFile(*app, false);
             } else if (cmd == ID_TRAY_TRANSCRIBE_SRT || cmd == FLYOUT_FILE_SRT) {
@@ -404,6 +472,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_DESTROY:
+            SyncMouseHook(hwnd, false);
             UnregisterHotKey(hwnd, kHotkeyId);
             app->mic.Stop();
             app->engine.Unload();
@@ -544,6 +613,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     app->pill.Create(hInst);
     app->flyout.Create(hInst, app->hwnd, &app->cfg);
     RefreshReadyTooltip(*app);
+    SyncMouseHook(app->hwnd, app->cfg.mouseChord);
 
     if (!RegisterHotKey(app->hwnd, kHotkeyId, app->cfg.hotkeyMods, app->cfg.hotkeyVk)) {
         wchar_t hk[64], msg[160];

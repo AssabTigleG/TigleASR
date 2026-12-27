@@ -6,6 +6,8 @@ namespace TigleASR {
 
 static constexpr UINT WM_TRAYICON = WM_APP + 1;
 static constexpr UINT WM_HOTKEY_REDEFINED = WM_APP + 2;
+static constexpr UINT WM_MOUSE_CHORD_START = WM_APP + 3;
+static constexpr UINT WM_MOUSE_CHORD_STOP  = WM_APP + 4;
 
 enum TrayCmd : UINT {
     ID_TRAY_OPEN_PANEL     = 1000,
@@ -16,12 +18,13 @@ enum TrayCmd : UINT {
     ID_TRAY_LANG_UR        = 1005,
     ID_TRAY_REDEFINE_HK    = 1006,
     ID_TRAY_HOLD_TO_TALK   = 1007,
-    ID_TRAY_AUTO_PASTE     = 1008,
-    ID_TRAY_COPY_CLIP      = 1009,
-    ID_TRAY_UNLOAD_IDLE    = 1010,
-    ID_TRAY_STARTUP        = 1011,
-    ID_TRAY_OPEN_MODELS    = 1012,
-    ID_TRAY_EXIT           = 1013,
+    ID_TRAY_MOUSE_CHORD    = 1008,
+    ID_TRAY_AUTO_PASTE     = 1009,
+    ID_TRAY_COPY_CLIP      = 1010,
+    ID_TRAY_UNLOAD_IDLE    = 1011,
+    ID_TRAY_STARTUP        = 1012,
+    ID_TRAY_OPEN_MODELS    = 1013,
+    ID_TRAY_EXIT           = 1014,
 };
 
 void AddTrayIcon(HWND hwnd, HICON hIcon, const AppConfig& cfg);
