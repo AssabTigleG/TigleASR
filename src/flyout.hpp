@@ -63,8 +63,9 @@ private:
     RECT rcFileSrt_ = {};
     RECT rcLangEn_ = {};
     RECT rcLangUr_ = {};
+    RECT rcModeHold_ = {};
+    RECT rcModeToggle_ = {};
     RECT rcHotkeyBtn_ = {};
-    RECT rcHoldMode_ = {};
     RECT rcAutoPaste_ = {};
     RECT rcCopyClip_ = {};
     RECT rcUnloadIdle_ = {};
