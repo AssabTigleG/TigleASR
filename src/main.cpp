@@ -28,6 +28,9 @@ static bool  g_chordActive = false;
 static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
     if (nCode == HC_ACTION && lp) {
         const auto* ms = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp);
+        if (ms->flags & LLMHF_INJECTED) {
+            return CallNextHookEx(g_mouseHook, nCode, wp, lp);
+        }
         WORD btn = HIWORD(ms->mouseData);
         if (wp == WM_XBUTTONDOWN) {
             if (btn == XBUTTON1) g_x1Down = true;
@@ -347,6 +350,13 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSE_CHORD_STOP:
             if (app->recording) {
                 StopDictation(*app);
+            }
+            // Safety guard: ensure Windows never keeps XBUTTON1/XBUTTON2 stuck down
+            if (GetAsyncKeyState(VK_XBUTTON1) & 0x8000) {
+                mouse_event(MOUSEEVENTF_XUP, 0, 0, XBUTTON1, 0);
+            }
+            if (GetAsyncKeyState(VK_XBUTTON2) & 0x8000) {
+                mouse_event(MOUSEEVENTF_XUP, 0, 0, XBUTTON2, 0);
             }
             return 0;
 
