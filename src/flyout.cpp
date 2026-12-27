@@ -6,8 +6,8 @@
 namespace TigleASR {
 
 static constexpr const wchar_t* kFlyoutClass = L"TigleASR_FlyoutWnd";
-static constexpr int kFlyoutW = 376;
-static constexpr int kFlyoutH = 424;
+static constexpr int kFlyoutW = 348;
+static constexpr int kFlyoutH = 468;
 
 bool FlyoutPanel::Create(HINSTANCE hInst, HWND parentHwnd, const AppConfig* cfg) {
     parent_ = parentHwnd;
@@ -42,25 +42,21 @@ bool FlyoutPanel::Create(HINSTANCE hInst, HWND parentHwnd, const AppConfig* cfg)
                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                              CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-    // Layout geometry (20px outer padding, Material 3 spacing)
-    rcDictate_   = {20, 56, 202, 96};
-    rcFileTxt_   = {210, 56, 280, 96};
-    rcFileSrt_   = {286, 56, 356, 96};
+    // Spacious 20px outer padding, 308px content width
+    rcDictate_   = {20, 56, 328, 98};
+    rcFileTxt_   = {20, 106, 170, 136};
+    rcFileSrt_   = {178, 106, 328, 136};
 
-    // Settings card (y=108..258)
-    rcLangEn_    = {145, 121, 242, 147};
-    rcLangUr_    = {244, 121, 341, 147};
-    rcModeHold_  = {145, 169, 242, 195};
-    rcModeToggle_= {244, 169, 341, 195};
-    rcHotkeyBtn_ = {268, 215, 344, 245};
+    // Unified Settings Card (y=148..358, 5 full-width 42px rows)
+    rcLangEn_    = {166, 156, 240, 182};
+    rcLangUr_    = {242, 156, 316, 182};
+    rcHotkeyBtn_ = {254, 198, 316, 224};
+    rcMouseChord_= {20, 232, 328, 274};
+    rcHoldMode_  = {20, 274, 328, 316};
+    rcAutoPaste_ = {20, 316, 328, 358};
 
-    // Switch row card (y=268..310)
-    rcAutoPaste_ = {20, 268, 132, 310};
-    rcCopyClip_  = {132, 268, 244, 310};
-    rcUnloadIdle_= {244, 268, 356, 310};
-
-    // Last transcript card (y=320..408)
-    rcLastBox_   = {20, 320, 356, 408};
+    // Last Transcript Card (y=370..450)
+    rcLastBox_   = {20, 370, 328, 450};
     return true;
 }
 
@@ -135,12 +131,10 @@ void FlyoutPanel::HandleMouseMove(int x, int y) {
     else if (PtInRect(&rcFileSrt_, pt))    next = FLYOUT_FILE_SRT;
     else if (PtInRect(&rcLangEn_, pt))     next = FLYOUT_LANG_EN;
     else if (PtInRect(&rcLangUr_, pt))     next = FLYOUT_LANG_UR;
-    else if (PtInRect(&rcModeHold_, pt))   next = 9002;
-    else if (PtInRect(&rcModeToggle_, pt)) next = 9003;
     else if (PtInRect(&rcHotkeyBtn_, pt))  next = 9001;
+    else if (PtInRect(&rcMouseChord_, pt)) next = FLYOUT_MOUSE_CHORD;
+    else if (PtInRect(&rcHoldMode_, pt))   next = FLYOUT_HOLD_MODE;
     else if (PtInRect(&rcAutoPaste_, pt))  next = FLYOUT_AUTO_PASTE;
-    else if (PtInRect(&rcCopyClip_, pt))   next = FLYOUT_COPY_CLIP;
-    else if (PtInRect(&rcUnloadIdle_, pt)) next = FLYOUT_UNLOAD_IDLE;
     else if (PtInRect(&rcLastBox_, pt))    next = FLYOUT_COPY_LAST;
 
     if (next != hoverId_) {
@@ -177,11 +171,9 @@ void FlyoutPanel::HandleClick(int x, int y) {
     else if (PtInRect(&rcFileSrt_, pt))    cmd = FLYOUT_FILE_SRT;
     else if (PtInRect(&rcLangEn_, pt))     cmd = FLYOUT_LANG_EN;
     else if (PtInRect(&rcLangUr_, pt))     cmd = FLYOUT_LANG_UR;
-    else if (PtInRect(&rcModeHold_, pt))   { if (cfg_ && !cfg_->holdToTalk) cmd = FLYOUT_HOLD_MODE; }
-    else if (PtInRect(&rcModeToggle_, pt)) { if (cfg_ && cfg_->holdToTalk)  cmd = FLYOUT_HOLD_MODE; }
+    else if (PtInRect(&rcMouseChord_, pt)) cmd = FLYOUT_MOUSE_CHORD;
+    else if (PtInRect(&rcHoldMode_, pt))   cmd = FLYOUT_HOLD_MODE;
     else if (PtInRect(&rcAutoPaste_, pt))  cmd = FLYOUT_AUTO_PASTE;
-    else if (PtInRect(&rcCopyClip_, pt))   cmd = FLYOUT_COPY_CLIP;
-    else if (PtInRect(&rcUnloadIdle_, pt)) cmd = FLYOUT_UNLOAD_IDLE;
     else if (PtInRect(&rcLastBox_, pt))    cmd = FLYOUT_COPY_LAST;
 
     if (cmd && parent_) {
@@ -285,95 +277,91 @@ void FlyoutPanel::Paint(HDC hdc) {
 
     bool isEn = !cfg_ || StrEqI(cfg_->language, L"en");
     bool isUr = cfg_ && StrEqI(cfg_->language, L"ur");
-    bool isHold = !cfg_ || cfg_->holdToTalk;
 
-    // 1. Anti-aliased Material 3 tonal surfaces & switches (single primary accent)
     {
         Gdiplus::Graphics g(mem);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
 
-        // Clean base fill (no square outer stroke so Win11 rounded corners stay crisp)
         RECT full = {0, 0, kFlyoutW, kFlyoutH};
         UI::FillRoundRect(g, full, 0.0f, UI::Colors::Surface0());
 
-        // Header mic badge & clean status dot
+        // Header mic badge & status dot
         UI::FillCircle(g, 32.0f, 30.0f, 12.0f, recording_ ? UI::Colors::DangerTonal() : UI::Colors::PrimaryTonal());
         UI::DrawMicIcon(g, 32.0f, 30.0f, recording_ ? UI::Colors::Danger() : UI::Colors::Primary());
 
         Gdiplus::Color dotCol = recording_ ? UI::Colors::Danger() : Gdiplus::Color(255, 52, 211, 153);
         if (capturingHotkey_) dotCol = UI::Colors::Primary();
-        UI::FillCircle(g, 286.0f, 30.0f, 3.5f, dotCol);
+        UI::FillCircle(g, 266.0f, 30.0f, 3.5f, dotCol);
 
-        // Primary Dictate CTA (sole solid amber element)
+        // Hero Dictate CTA
         Gdiplus::Color dicFill = recording_
             ? ((hoverId_ == FLYOUT_TOGGLE_MIC) ? UI::Colors::DangerHover() : UI::Colors::Danger())
             : ((hoverId_ == FLYOUT_TOGGLE_MIC) ? UI::Colors::PrimaryHover() : UI::Colors::Primary());
-        UI::FillRoundRect(g, rcDictate_, 10.0f, dicFill);
+        UI::FillRoundRect(g, rcDictate_, 11.0f, dicFill);
 
-        // Secondary file action pills
-        UI::FillRoundRect(g, rcFileTxt_, 10.0f, (hoverId_ == FLYOUT_FILE_TXT) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
-        UI::FillRoundRect(g, rcFileSrt_, 10.0f, (hoverId_ == FLYOUT_FILE_SRT) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
+        // Secondary File Actions
+        UI::FillRoundRect(g, rcFileTxt_, 9.0f, (hoverId_ == FLYOUT_FILE_TXT) ? UI::Colors::SurfaceHover() : UI::Colors::Surface1());
+        UI::FillRoundRect(g, rcFileSrt_, 9.0f, (hoverId_ == FLYOUT_FILE_SRT) ? UI::Colors::SurfaceHover() : UI::Colors::Surface1());
 
-        // Elevated Settings Card (Language, Mode, Hotkey)
-        RECT settingsCard = {20, 108, 356, 258};
-        UI::FillRoundRect(g, settingsCard, 12.0f, UI::Colors::Surface1());
+        // Unified Settings Card
+        RECT card = {20, 148, 328, 358};
+        UI::FillRoundRect(g, card, 14.0f, UI::Colors::Surface1());
 
+        // Hover highlights for full-width switch rows
+        auto drawRowHover = [&](RECT r, int id) {
+            if (hoverId_ == id) {
+                RECT hi = {r.left + 4, r.top + 2, r.right - 4, r.bottom - 2};
+                UI::FillRoundRect(g, hi, 10.0f, UI::Colors::Surface2());
+            }
+        };
+        drawRowHover(rcMouseChord_, FLYOUT_MOUSE_CHORD);
+        drawRowHover(rcHoldMode_,   FLYOUT_HOLD_MODE);
+        drawRowHover(rcAutoPaste_,  FLYOUT_AUTO_PASTE);
+
+        // Subtle dividers
         Gdiplus::Pen divPen(UI::Colors::Surface2(), 1.0f);
-        g.DrawLine(&divPen, 34.0f, 158.0f, 342.0f, 158.0f);
-        g.DrawLine(&divPen, 34.0f, 206.0f, 342.0f, 206.0f);
+        static constexpr int kDivY[] = {190, 232, 274, 316};
+        for (int y : kDivY) {
+            g.DrawLine(&divPen, 34.0f, static_cast<float>(y), 314.0f, static_cast<float>(y));
+        }
 
-        // Segmented track: Language
-        RECT segLang = {142, 118, 344, 150};
+        // Language Segmented Control
+        RECT segLang = {163, 153, 319, 185};
         UI::FillRoundRect(g, segLang, 9.0f, UI::Colors::Surface0());
         if (isEn) UI::FillRoundRect(g, rcLangEn_, 7.0f, UI::Colors::SurfaceHover());
         else if (hoverId_ == FLYOUT_LANG_EN) UI::FillRoundRect(g, rcLangEn_, 7.0f, UI::Colors::Surface2());
         if (isUr) UI::FillRoundRect(g, rcLangUr_, 7.0f, UI::Colors::SurfaceHover());
         else if (hoverId_ == FLYOUT_LANG_UR) UI::FillRoundRect(g, rcLangUr_, 7.0f, UI::Colors::Surface2());
-        UI::FillCircle(g, static_cast<float>((isEn ? rcLangEn_ : rcLangUr_).left + 14), 134.0f, 3.0f, UI::Colors::Primary());
+        UI::FillCircle(g, static_cast<float>((isEn ? rcLangEn_ : rcLangUr_).left + 12), 169.0f, 2.8f, UI::Colors::Primary());
 
-        // Segmented track: Mode (Hold | Toggle)
-        RECT segMode = {142, 166, 344, 198};
-        UI::FillRoundRect(g, segMode, 9.0f, UI::Colors::Surface0());
-        if (isHold) UI::FillRoundRect(g, rcModeHold_, 7.0f, UI::Colors::SurfaceHover());
-        else if (hoverId_ == 9002) UI::FillRoundRect(g, rcModeHold_, 7.0f, UI::Colors::Surface2());
-        if (!isHold) UI::FillRoundRect(g, rcModeToggle_, 7.0f, UI::Colors::SurfaceHover());
-        else if (hoverId_ == 9003) UI::FillRoundRect(g, rcModeToggle_, 7.0f, UI::Colors::Surface2());
-        UI::FillCircle(g, static_cast<float>((isHold ? rcModeHold_ : rcModeToggle_).left + 14), 182.0f, 3.0f, UI::Colors::Primary());
-
-        // Hotkey keycap + Change button
-        RECT hkBox = {142, 215, 262, 245};
-        UI::DrawRoundRect(g, hkBox, 8.0f, UI::Colors::Surface0(),
+        // Hotkey Keycap + Change
+        RECT hkBox = {163, 198, 248, 224};
+        UI::DrawRoundRect(g, hkBox, 7.0f, UI::Colors::Surface0(),
                           capturingHotkey_ ? UI::Colors::Primary() : UI::Colors::Outline(), 1.0f);
-        UI::FillRoundRect(g, rcHotkeyBtn_, 8.0f, (hoverId_ == 9001) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
+        UI::FillRoundRect(g, rcHotkeyBtn_, 7.0f, (hoverId_ == 9001) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
 
-        // Toggle Switches Card
-        RECT swCard = {20, 268, 356, 310};
-        UI::FillRoundRect(g, swCard, 12.0f, UI::Colors::Surface1());
-        auto drawSwitch = [&](RECT cell, int id, bool on) {
-            if (hoverId_ == id) {
-                RECT hi = {cell.left + 3, cell.top + 3, cell.right - 3, cell.bottom - 3};
-                UI::FillRoundRect(g, hi, 9.0f, UI::Colors::Surface2());
-            }
-            RECT track = {cell.right - 36, cell.top + 14, cell.right - 10, cell.top + 28};
-            UI::FillRoundRect(g, track, 7.0f, on ? UI::Colors::Primary() : UI::Colors::SurfaceHover());
-            float thumbX = on ? static_cast<float>(track.right - 7) : static_cast<float>(track.left + 7);
-            UI::FillCircle(g, thumbX, static_cast<float>(track.top + 7), 5.0f,
+        // Pill Switches for Rows 3, 4, 5
+        auto drawRowSwitch = [&](RECT row, bool on) {
+            RECT track = {row.right - 46, row.top + 13, row.right - 14, row.top + 29};
+            UI::FillRoundRect(g, track, 8.0f, on ? UI::Colors::Primary() : UI::Colors::SurfaceHover());
+            float thumbX = on ? static_cast<float>(track.right - 8) : static_cast<float>(track.left + 8);
+            UI::FillCircle(g, thumbX, static_cast<float>(track.top + 8), 5.5f,
                            on ? UI::Colors::PrimaryText() : UI::Colors::TextSecondary());
         };
-        drawSwitch(rcAutoPaste_,  FLYOUT_AUTO_PASTE,  cfg_ && cfg_->autoPaste);
-        drawSwitch(rcCopyClip_,   FLYOUT_COPY_CLIP,   cfg_ && cfg_->copyClipboard);
-        drawSwitch(rcUnloadIdle_, FLYOUT_UNLOAD_IDLE, cfg_ && cfg_->unloadOnIdle);
+        drawRowSwitch(rcMouseChord_, cfg_ && cfg_->mouseChord);
+        drawRowSwitch(rcHoldMode_,   cfg_ && cfg_->holdToTalk);
+        drawRowSwitch(rcAutoPaste_,  cfg_ && cfg_->autoPaste);
 
         // Last Transcript Card
-        UI::FillRoundRect(g, rcLastBox_, 12.0f, UI::Colors::Surface1());
+        UI::FillRoundRect(g, rcLastBox_, 14.0f, UI::Colors::Surface1());
         if (lastText_[0]) {
             RECT copyPill = {rcLastBox_.right - 58, rcLastBox_.top + 8, rcLastBox_.right - 12, rcLastBox_.top + 26};
             UI::FillRoundRect(g, copyPill, 6.0f, (hoverId_ == FLYOUT_COPY_LAST) ? UI::Colors::SurfaceHover() : UI::Colors::Surface2());
         }
     }
 
-    // 2. Crisp ClearType Text via GDI
+    // 2. ClearType Text
     SetBkMode(mem, TRANSPARENT);
     HGDIOBJ oldFont = SelectObject(mem, titleFont_);
     SetTextColor(mem, RGB(243, 244, 246));
@@ -381,11 +369,11 @@ void FlyoutPanel::Paint(HDC hdc) {
     DrawTextW(mem, L"TigleASR", -1, &hdrRc, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
 
     SelectObject(mem, smallFont_);
-    RECT stRc = {294, 18, 356, 42};
+    RECT stRc = {274, 18, 336, 42};
     SetTextColor(mem, recording_ ? RGB(252, 165, 165) : RGB(156, 163, 175));
     DrawTextW(mem, status_, -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    // Primary CTA + File buttons
+    // Hero CTA & Secondary Buttons
     SelectObject(mem, bodyFont_);
     SetTextColor(mem, recording_ ? RGB(255, 255, 255) : RGB(20, 18, 14));
     const wchar_t* dicLbl = recording_
@@ -393,33 +381,31 @@ void FlyoutPanel::Paint(HDC hdc) {
         : ((cfg_ && cfg_->holdToTalk) ? L"Hold to Dictate" : L"Start Dictation");
     DrawTextW(mem, dicLbl, -1, &rcDictate_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    SetTextColor(mem, RGB(229, 231, 235));
-    DrawTextW(mem, L"Transcribe", -1, &rcFileTxt_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    DrawTextW(mem, L"Subtitles", -1, &rcFileSrt_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(mem, RGB(209, 213, 219));
+    DrawTextW(mem, L"Transcribe File", -1, &rcFileTxt_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(mem, L"Export Subtitles", -1, &rcFileSrt_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    // Settings Labels
-    SetTextColor(mem, RGB(156, 163, 175));
-    RECT lblLang = {34, 118, 134, 150};
-    DrawTextW(mem, L"Language", -1, &lblLang, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    RECT lblMode = {34, 166, 134, 198};
-    DrawTextW(mem, L"Mode", -1, &lblMode, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    RECT lblHk = {34, 215, 134, 245};
-    DrawTextW(mem, L"Hotkey", -1, &lblHk, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    // Settings Rows Labels
+    auto drawRowLbl = [&](int top, int bottom, const wchar_t* text) {
+        RECT r = {34, top, 160, bottom};
+        SetTextColor(mem, RGB(209, 213, 219));
+        DrawTextW(mem, text, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    };
+    drawRowLbl(148, 190, L"Language");
+    drawRowLbl(190, 232, L"Hotkey");
+    drawRowLbl(232, 274, L"Mouse Back + Fwd");
+    drawRowLbl(274, 316, L"Hold-to-Talk");
+    drawRowLbl(316, 358, L"Auto-Paste");
 
     SetTextColor(mem, isEn ? RGB(243, 244, 246) : RGB(156, 163, 175));
     DrawTextW(mem, L"English", -1, &rcLangEn_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SetTextColor(mem, isUr ? RGB(243, 244, 246) : RGB(156, 163, 175));
     DrawTextW(mem, L"Urdu", -1, &rcLangUr_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    SetTextColor(mem, isHold ? RGB(243, 244, 246) : RGB(156, 163, 175));
-    DrawTextW(mem, L"Hold", -1, &rcModeHold_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SetTextColor(mem, !isHold ? RGB(243, 244, 246) : RGB(156, 163, 175));
-    DrawTextW(mem, L"Toggle", -1, &rcModeToggle_, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT hkBox = {142, 215, 262, 245};
+    RECT hkBox = {163, 198, 248, 224};
     wchar_t hkText[64] = {};
     if (capturingHotkey_) {
-        StrCopy(hkText, 64, L"Press keys...");
+        StrCopy(hkText, 64, L"Press key...");
         SetTextColor(mem, RGB(245, 158, 11));
     } else if (cfg_) {
         FormatHotkeyName(cfg_->hotkeyMods, cfg_->hotkeyVk, hkText, 64);
@@ -431,18 +417,8 @@ void FlyoutPanel::Paint(HDC hdc) {
     DrawTextW(mem, capturingHotkey_ ? L"Cancel" : L"Change", -1, &rcHotkeyBtn_,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    // Switch Labels
-    SelectObject(mem, smallFont_);
-    auto drawSwLabel = [&](RECT cell, const wchar_t* lbl, bool on) {
-        RECT trc = {cell.left + 10, cell.top, cell.right - 38, cell.bottom};
-        SetTextColor(mem, on ? RGB(243, 244, 246) : RGB(156, 163, 175));
-        DrawTextW(mem, lbl, -1, &trc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    };
-    drawSwLabel(rcAutoPaste_,  L"Auto-Paste", cfg_ && cfg_->autoPaste);
-    drawSwLabel(rcCopyClip_,   L"Clipboard",  cfg_ && cfg_->copyClipboard);
-    drawSwLabel(rcUnloadIdle_, L"Unload",     cfg_ && cfg_->unloadOnIdle);
-
     // Last Transcript Card
+    SelectObject(mem, smallFont_);
     SetTextColor(mem, RGB(113, 118, 130));
     RECT capLeft = {rcLastBox_.left + 14, rcLastBox_.top + 10, rcLastBox_.right - 70, rcLastBox_.top + 24};
     DrawTextW(mem, L"LAST TRANSCRIPT", -1, &capLeft, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
@@ -455,8 +431,8 @@ void FlyoutPanel::Paint(HDC hdc) {
 
     SelectObject(mem, bodyFont_);
     SetTextColor(mem, lastText_[0] ? RGB(229, 231, 235) : RGB(113, 118, 130));
-    RECT txtIn = {rcLastBox_.left + 14, rcLastBox_.top + 32, rcLastBox_.right - 14, rcLastBox_.bottom - 10};
-    DrawTextW(mem, lastText_[0] ? lastText_ : L"Hold Alt + A or press Hold to Dictate...",
+    RECT txtIn = {rcLastBox_.left + 14, rcLastBox_.top + 31, rcLastBox_.right - 14, rcLastBox_.bottom - 10};
+    DrawTextW(mem, lastText_[0] ? lastText_ : L"Hold Alt + A or Mouse Back + Fwd...",
               -1, &txtIn, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL | DT_NOPREFIX);
 
     SelectObject(mem, oldFont);
