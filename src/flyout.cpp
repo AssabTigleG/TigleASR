@@ -286,13 +286,9 @@ void FlyoutPanel::Paint(HDC hdc) {
         RECT full = {0, 0, kFlyoutW, kFlyoutH};
         UI::FillRoundRect(g, full, 0.0f, UI::Colors::Surface0());
 
-        // Header mic badge & status dot
+        // Header mic badge
         UI::FillCircle(g, 32.0f, 30.0f, 12.0f, recording_ ? UI::Colors::DangerTonal() : UI::Colors::PrimaryTonal());
         UI::DrawMicIcon(g, 32.0f, 30.0f, recording_ ? UI::Colors::Danger() : UI::Colors::Primary());
-
-        Gdiplus::Color dotCol = recording_ ? UI::Colors::Danger() : Gdiplus::Color(255, 52, 211, 153);
-        if (capturingHotkey_) dotCol = UI::Colors::Primary();
-        UI::FillCircle(g, 266.0f, 30.0f, 3.5f, dotCol);
 
         // Hero Dictate CTA
         Gdiplus::Color dicFill = recording_
@@ -333,7 +329,6 @@ void FlyoutPanel::Paint(HDC hdc) {
         else if (hoverId_ == FLYOUT_LANG_EN) UI::FillRoundRect(g, rcLangEn_, 7.0f, UI::Colors::Surface2());
         if (isUr) UI::FillRoundRect(g, rcLangUr_, 7.0f, UI::Colors::SurfaceHover());
         else if (hoverId_ == FLYOUT_LANG_UR) UI::FillRoundRect(g, rcLangUr_, 7.0f, UI::Colors::Surface2());
-        UI::FillCircle(g, static_cast<float>((isEn ? rcLangEn_ : rcLangUr_).left + 12), 169.0f, 2.8f, UI::Colors::Primary());
 
         // Hotkey Keycap + Change
         RECT hkBox = {163, 198, 248, 224};
@@ -347,7 +342,7 @@ void FlyoutPanel::Paint(HDC hdc) {
             UI::FillRoundRect(g, track, 8.0f, on ? UI::Colors::Primary() : UI::Colors::SurfaceHover());
             float thumbX = on ? static_cast<float>(track.right - 8) : static_cast<float>(track.left + 8);
             UI::FillCircle(g, thumbX, static_cast<float>(track.top + 8), 5.5f,
-                           on ? UI::Colors::PrimaryText() : UI::Colors::TextSecondary());
+                           on ? Gdiplus::Color(255, 255, 255, 255) : UI::Colors::TextSecondary());
         };
         drawRowSwitch(rcMouseChord_, cfg_ && cfg_->mouseChord);
         drawRowSwitch(rcHoldMode_,   cfg_ && cfg_->holdToTalk);
@@ -369,9 +364,9 @@ void FlyoutPanel::Paint(HDC hdc) {
     DrawTextW(mem, L"TigleASR", -1, &hdrRc, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
 
     SelectObject(mem, smallFont_);
-    RECT stRc = {274, 18, 336, 42};
-    SetTextColor(mem, recording_ ? RGB(252, 165, 165) : RGB(156, 163, 175));
-    DrawTextW(mem, status_, -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    RECT stRc = {220, 18, 328, 42};
+    SetTextColor(mem, recording_ ? RGB(252, 165, 165) : (capturingHotkey_ ? RGB(245, 158, 11) : RGB(156, 163, 175)));
+    DrawTextW(mem, status_, -1, &stRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     // Hero CTA & Secondary Buttons
     SelectObject(mem, bodyFont_);
