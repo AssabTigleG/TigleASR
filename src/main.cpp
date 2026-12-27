@@ -21,6 +21,8 @@ static HHOOK g_mouseHook = nullptr;
 static HWND  g_hookHwnd = nullptr;
 static bool  g_x1Down = false;
 static bool  g_x2Down = false;
+static bool  g_swallowX1Up = false;
+static bool  g_swallowX2Up = false;
 static bool  g_chordActive = false;
 
 static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
@@ -30,23 +32,32 @@ static LRESULT CALLBACK LowLevelMouseProc(int nCode, WPARAM wp, LPARAM lp) {
         if (wp == WM_XBUTTONDOWN) {
             if (btn == XBUTTON1) g_x1Down = true;
             else if (btn == XBUTTON2) g_x2Down = true;
+
             if (g_x1Down && g_x2Down && !g_chordActive) {
                 g_chordActive = true;
+                // Only swallow the UP for the second button whose DOWN we swallow here,
+                // so Windows never sees an unmatched DOWN without an UP.
+                if (btn == XBUTTON1) g_swallowX1Up = true;
+                else if (btn == XBUTTON2) g_swallowX2Up = true;
                 if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_START, 0, 0);
-                return 1; // swallow second button press
+                return 1;
             }
         } else if (wp == WM_XBUTTONUP) {
-            if (btn == XBUTTON1) g_x1Down = false;
-            else if (btn == XBUTTON2) g_x2Down = false;
-            if (g_chordActive) {
-                if (!g_x1Down || !g_x2Down) {
-                    if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_STOP, 0, 0);
-                }
-                if (!g_x1Down && !g_x2Down) {
-                    g_chordActive = false;
-                }
-                return 1; // swallow release of chord buttons
+            bool swallow = false;
+            if (btn == XBUTTON1) {
+                g_x1Down = false;
+                swallow = g_swallowX1Up;
+                g_swallowX1Up = false;
+            } else if (btn == XBUTTON2) {
+                g_x2Down = false;
+                swallow = g_swallowX2Up;
+                g_swallowX2Up = false;
             }
+            if (g_chordActive && (!g_x1Down || !g_x2Down)) {
+                g_chordActive = false;
+                if (g_hookHwnd) PostMessageW(g_hookHwnd, WM_MOUSE_CHORD_STOP, 0, 0);
+            }
+            if (swallow) return 1;
         }
     }
     return CallNextHookEx(g_mouseHook, nCode, wp, lp);
@@ -57,6 +68,8 @@ static void SyncMouseHook(HWND hwnd, bool enable) {
     if (enable && !g_mouseHook) {
         g_x1Down = false;
         g_x2Down = false;
+        g_swallowX1Up = false;
+        g_swallowX2Up = false;
         g_chordActive = false;
         g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, LowLevelMouseProc, GetModuleHandleW(nullptr), 0);
     } else if (!enable && g_mouseHook) {
@@ -64,6 +77,8 @@ static void SyncMouseHook(HWND hwnd, bool enable) {
         g_mouseHook = nullptr;
         g_x1Down = false;
         g_x2Down = false;
+        g_swallowX1Up = false;
+        g_swallowX2Up = false;
         g_chordActive = false;
     }
 }
