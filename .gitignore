@@ -1,0 +1,9 @@
+bin/
+*.obj
+*.res
+*.pdb
+*.ilk
+*.ini
+third_party/
+build/
+.vs/
